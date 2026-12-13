@@ -38,12 +38,6 @@ int fstatat(int fd, const char* path, struct stat* st, int flag) {
     return (flag & AT_SYMLINK_NOFOLLOW) ? lstat(path, st) : stat(path, st);
 }
 
-ssize_t readlink(const char* path, char* buf, size_t size) {
-    (void)path; (void)buf; (void)size;
-    errno = EINVAL;
-    return -1;
-}
-
 typedef struct dl_info Dl_info;
 void* dlopen(const char* path, int mode) { (void)path; (void)mode; return NULL; }
 void* dlsym(void* handle, const char* name) { (void)handle; (void)name; return NULL; }
