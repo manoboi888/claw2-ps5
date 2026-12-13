@@ -81,8 +81,12 @@ builtins=$("$clang_bin" -print-libgcc-file-name --rtlib=compiler-rt)
 [[ -f $builtins ]] || { echo "compiler-rt builtins not found: $builtins" >&2; exit 1; }
 wraps=()
 for symbol in malloc calloc realloc free posix_memalign memalign aligned_alloc malloc_usable_size \
-    pthread_create exit printf vprintf fprintf vfprintf puts putchar fputs fputc fwrite; do
+    pthread_create exit printf vprintf fprintf vfprintf puts putchar fputs fputc fwrite \
+    fclose fflush; do
     wraps+=("--wrap=$symbol")
+done
+for symbol in regcomp regexec regfree regerror qsort_r open_memstream dladdr mkstemps openlog popen pclose __xuname; do
+    wraps+=("--defsym=$symbol=ps5_$symbol")
 done
 
 "$sdk/bin/prospero-lld" -T "$root/src/runtime/ps5.ld" -L "$native" --eh-frame-hdr --gc-sections \
