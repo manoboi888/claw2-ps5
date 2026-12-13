@@ -106,6 +106,12 @@ static inline f32 mem_read_f32(u32 addr) {
     return v;
 }
 
+static inline void mem_write_f32(u32 addr, f32 v) {
+    if ((size_t)addr + 4 <= g_claw.w2c_memory.size) {
+        __builtin_memcpy(g_claw.w2c_memory.data + addr, &v, 4);
+    }
+}
+
 static inline void mem_write_f64(u32 addr, f64 v) {
     if ((size_t)addr + 8 <= g_claw.w2c_memory.size) {
         __builtin_memcpy(g_claw.w2c_memory.data + addr, &v, 8);
@@ -155,17 +161,20 @@ int  claw_input_rumble(u32 pad_idx, u32 weak, u32 strong, u32 lt, u32 rt);
 int  claw_input_has_rumble(u32 pad_idx);
 void claw_input_get_name(u32 pad_idx, u32 buf_ptr, u32 buf_len);
 
+u32  claw_mouse_get_x(void);
+u32  claw_mouse_get_y(void);
+u32  claw_mouse_get_buttons(void);
+u32  claw_mouse_get_button(u32 dom_button_idx);
+void claw_mouse_add_delta(float dx, float dy);
+void claw_mouse_set_ext_buttons(u32 mask);
+void claw_mouse_register_struct_size(u32 size);
+void claw_mouse_register_window(u32 window_data);
+void claw_mouse_register_global_up(u32 global_data);
+
 #ifdef __PROSPERO__
 void ps5_ext_input_init(void);
 void ps5_ext_input_poll(void);
 void ps5_ext_input_shutdown(void);
-u32  claw_mouse_get_x(void);
-u32  claw_mouse_get_y(void);
-u32  claw_mouse_get_buttons(void);
-#else
-static inline u32 claw_mouse_get_x(void) { return 0; }
-static inline u32 claw_mouse_get_y(void) { return 0; }
-static inline u32 claw_mouse_get_buttons(void) { return 0; }
 #endif
 
 void claw_shader_set_uniform4f(const char* name, f32 x, f32 y, f32 z, f32 w);

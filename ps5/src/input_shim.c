@@ -46,6 +46,108 @@ static bool g_circle_sent_esc = false;
 static bool g_aspect_combo_down = false;
 static bool g_logged_sample = false;
 
+static float g_cursor_x = 320.0f;
+static float g_cursor_y = 240.0f;
+static u32 g_ext_mouse_buttons = 0;
+static u32 g_pad_mouse_buttons = 0;
+static u32 g_prev_mouse_buttons = 0;
+static Uint32 g_last_pad_ticks = 0;
+
+static u32 g_pointer_struct_size = 64;
+static u32 g_pointer_window_data = 0;
+static u32 g_pointer_global_data = 0;
+static bool g_pointer_entered = false;
+
+static void emit_pointer_event(s32 button, u32 buttons, u32 down, float dx, float dy) {
+    if (!g_pointer_window_data) return;
+    u32 sz = g_pointer_struct_size >= 56 ? g_pointer_struct_size : 56;
+    u32 d = w2c_Claw2_SDL_malloc(&g_claw, sz);
+    if (!d) return;
+    if ((size_t)d + sz <= mem_size()) {
+        memset(mem_base() + d, 0, sz);
+    }
+    mem_write_u32(d + 0, 1u); /* ptrtype = mouse */
+    mem_write_u32(d + 4, 1u); /* pointerId */
+    mem_write_u32(d + 8, (u32)button);
+    mem_write_u32(d + 12, buttons);
+    mem_write_u32(d + 16, down);
+    mem_write_f32(d + 20, dx);
+    mem_write_f32(d + 24, dy);
+    mem_write_f32(d + 28, g_cursor_x);
+    mem_write_f32(d + 32, g_cursor_y);
+
+    if (!g_pointer_entered) {
+        g_pointer_entered = true;
+        w2c_Claw2_Emscripten_HandlePointerEnter(&g_claw, g_pointer_window_data, d);
+    }
+    w2c_Claw2_Emscripten_HandlePointerGeneric(&g_claw, g_pointer_window_data, d);
+    if (button >= 0 && down == 0 && g_pointer_global_data) {
+        w2c_Claw2_Emscripten_HandleMouseButtonUpGlobal(&g_claw, g_pointer_global_data, d);
+    }
+    w2c_Claw2_SDL_free(&g_claw, d);
+}
+
+static void sync_mouse_buttons(void) {
+    u32 now = g_ext_mouse_buttons | g_pad_mouse_buttons;
+    u32 diff = now ^ g_prev_mouse_buttons;
+    if (!diff) return;
+    static const struct { u32 mask; s32 dom_btn; } bmap[3] = {
+        { 1u, 0 }, /* Left */
+        { 2u, 2 }, /* Right */
+        { 4u, 1 }, /* Middle */
+    };
+    for (int i = 0; i < 3; i++) {
+        if (diff & bmap[i].mask) {
+            bool is_down = (now & bmap[i].mask) != 0;
+            emit_pointer_event(bmap[i].dom_btn, now, is_down ? 1u : 0u, 0.0f, 0.0f);
+        }
+    }
+    g_prev_mouse_buttons = now;
+}
+
+void claw_mouse_register_struct_size(u32 size) {
+    if (size > 0) g_pointer_struct_size = size;
+}
+
+void claw_mouse_register_window(u32 window_data) {
+    g_pointer_window_data = window_data;
+    g_pointer_entered = false;
+}
+
+void claw_mouse_register_global_up(u32 global_data) {
+    g_pointer_global_data = global_data;
+}
+
+void claw_mouse_add_delta(float dx, float dy) {
+    g_cursor_x += dx;
+    g_cursor_y += dy;
+    if (g_cursor_x < 0.0f) g_cursor_x = 0.0f;
+    if (g_cursor_x > 639.0f) g_cursor_x = 639.0f;
+    if (g_cursor_y < 0.0f) g_cursor_y = 0.0f;
+    if (g_cursor_y > 479.0f) g_cursor_y = 479.0f;
+    if (dx != 0.0f || dy != 0.0f) {
+        emit_pointer_event(-1, g_ext_mouse_buttons | g_pad_mouse_buttons, 0, dx, dy);
+    }
+}
+
+void claw_mouse_set_ext_buttons(u32 mask) {
+    g_ext_mouse_buttons = mask & 0x7u;
+    sync_mouse_buttons();
+}
+
+u32 claw_mouse_get_x(void) { return (u32)(int)(g_cursor_x + 0.5f); }
+u32 claw_mouse_get_y(void) { return (u32)(int)(g_cursor_y + 0.5f); }
+u32 claw_mouse_get_buttons(void) { return g_ext_mouse_buttons | g_pad_mouse_buttons; }
+u32 claw_mouse_get_button(u32 dom_button_idx) {
+    u32 btns = g_ext_mouse_buttons | g_pad_mouse_buttons;
+    switch (dom_button_idx) {
+        case 0: return (btns & 1u) ? 1u : 0u; /* Left */
+        case 1: return (btns & 4u) ? 1u : 0u; /* Middle */
+        case 2: return (btns & 2u) ? 1u : 0u; /* Right */
+        default: return 0u;
+    }
+}
+
 static bool is_pad_physically_connected(SDL_GameController* pad) {
     if (!pad || !SDL_GameControllerGetAttached(pad)) return false;
 #ifdef __PROSPERO__
@@ -293,6 +395,37 @@ static void update_pad_state_and_synth_keys(void) {
         claw_config_toggle_aspect();
     }
     g_aspect_combo_down = aspect_combo_now;
+
+    /* Right Stick: move virtual cursor (640x480), R2/R3 = Left Click, L2 = Right Click */
+    Uint32 now_ticks = SDL_GetTicks();
+    float dt = g_last_pad_ticks ? (float)(now_ticks - g_last_pad_ticks) / 1000.0f : (1.0f / 60.0f);
+    g_last_pad_ticks = now_ticks;
+    if (dt < 0.001f) dt = 0.001f;
+    if (dt > 0.05f) dt = 0.05f;
+
+    float rx = (float)g_pad_state.axes[2];
+    float ry = (float)g_pad_state.axes[3];
+    const float deadzone = 0.15f;
+    float dx = 0.0f, dy = 0.0f;
+    if (fabsf(rx) > deadzone) {
+        float s = (fabsf(rx) - deadzone) / (1.0f - deadzone);
+        if (rx < 0.0f) s = -s;
+        dx = s * (0.4f + 0.6f * fabsf(s)) * 380.0f * dt;
+    }
+    if (fabsf(ry) > deadzone) {
+        float s = (fabsf(ry) - deadzone) / (1.0f - deadzone);
+        if (ry < 0.0f) s = -s;
+        dy = s * (0.4f + 0.6f * fabsf(s)) * 380.0f * dt;
+    }
+    if (dx != 0.0f || dy != 0.0f) {
+        claw_mouse_add_delta(dx, dy);
+    }
+
+    u32 pad_btn = 0;
+    if (g_pad_state.buttons[7] || g_pad_state.buttons[11]) pad_btn |= 1u; /* R2 or R3 -> Left Click */
+    if (g_pad_state.buttons[6]) pad_btn |= 2u;                            /* L2 -> Right Click */
+    g_pad_mouse_buttons = pad_btn;
+    sync_mouse_buttons();
 
     typedef struct { u32 bit; u32 kc; const char* key; const char* code; u32 loc; } SynthMap;
     static const SynthMap smap[] = {

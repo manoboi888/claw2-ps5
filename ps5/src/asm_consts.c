@@ -149,13 +149,26 @@ static u32 dispatch_asm_const(u32 id, const EmAsmArgs* a, f64* out_dbl) {
         case 948158: /* set cursor */
         case 948816: /* set cursor style */
         case 948899: /* hide cursor */
+            return 0;
         case 948968: return claw_mouse_get_x();
         case 949006: return claw_mouse_get_y();
-        case 949044: return claw_mouse_get_buttons();
-        case 949092: case 949646: case 949730: case 950091:
-        case 951083: case 951281:
+        case 949044: return claw_mouse_get_button(a->i[0]);
+        case 949730: /* register global pointerup */
+            claw_mouse_register_global_up(a->i[0]);
+            return 0;
+        case 950091: /* register pointer event C struct size */
+            claw_mouse_register_struct_size(a->i[0]);
+            return 0;
+        case 951281: /* unregister global pointerup */
+            claw_mouse_register_global_up(0);
+            return 0;
+        case 951724: /* register pointerenter/leave/down/move/up */
+            claw_mouse_register_window(a->i[0]);
+            return 0;
+        case 949092: case 949646:
+        case 951083:
         case 951662: case 951693:
-        case 951724: case 953112: case 955479: case 956309:
+        case 953112: case 955479: case 956309:
         case 957252: case 957566: case 957675: case 958168:
         case 958303: case 959001: case 959560:
             return 0;

@@ -22,6 +22,8 @@ Instead of running a browser or WebAssembly JIT, this port transpiles `Claw2.was
 | DualSense Input | Gameplay | Menu / UI |
 | :--- | :--- | :--- |
 | **D-Pad / Left Stick** | Move / Climb / Crouch | Navigate |
+| **Right Stick** | — | Move Menu Cursor |
+| **R2 / R3** | — | Click / Select Menu Item |
 | **Cross (`✕`)** | Jump | Confirm / Select |
 | **Square (`□`)** | Melee Attack (Sword) | — |
 | **Circle (`○`)** | Special Attack (Pistol / Magic / Dynamite) | Back / Cancel |

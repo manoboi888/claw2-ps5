@@ -54,10 +54,6 @@ static int32_t g_kb_handle = -1;
 static int32_t g_mouse_handle = -1;
 static bool g_held_usages[256];
 
-static int32_t g_mouse_x = 320;
-static int32_t g_mouse_y = 240;
-static u32 g_mouse_buttons = 0;
-
 static bool hid_usage_to_dom(uint16_t usage, u32* out_kc, const char** out_key, const char** out_code, u32* out_loc) {
     *out_loc = 0;
     if (usage >= 0x04 && usage <= 0x1D) {
@@ -170,16 +166,11 @@ void ps5_ext_input_poll(void) {
         if (n > 0) {
             for (int i = 0; i < n; i++) {
                 if (!recs[i].connected) {
-                    g_mouse_buttons = 0;
+                    claw_mouse_set_ext_buttons(0);
                     continue;
                 }
-                g_mouse_x += recs[i].dx;
-                g_mouse_y += recs[i].dy;
-                if (g_mouse_x < 0) g_mouse_x = 0;
-                if (g_mouse_x > 639) g_mouse_x = 639;
-                if (g_mouse_y < 0) g_mouse_y = 0;
-                if (g_mouse_y > 479) g_mouse_y = 479;
-                g_mouse_buttons = recs[i].buttons & 0x7u;
+                claw_mouse_add_delta((float)recs[i].dx, (float)recs[i].dy);
+                claw_mouse_set_ext_buttons(recs[i].buttons & 0x7u);
             }
         }
     }
@@ -195,7 +186,3 @@ void ps5_ext_input_shutdown(void) {
         g_mouse_handle = -1;
     }
 }
-
-u32 claw_mouse_get_x(void) { return (u32)g_mouse_x; }
-u32 claw_mouse_get_y(void) { return (u32)g_mouse_y; }
-u32 claw_mouse_get_buttons(void) { return g_mouse_buttons; }
