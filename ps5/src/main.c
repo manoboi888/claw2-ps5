@@ -114,18 +114,30 @@ int main(int argc, char** argv) {
     claw_storage_init();
 
 #ifdef __PROSPERO__
+    {
+        char log_path[576];
+        snprintf(log_path, sizeof(log_path), "%s/claw2-ps5.log", g_save_root);
+        const char* log_paths[] = { log_path, "/data/claw2/claw2-ps5.log", "/download0/claw2/claw2-ps5.log" };
+        ps5_log_open(log_paths, 3);
+        fprintf(stderr, "[claw2-ps5] startup: assets=%s save=%s vulkan=%d aspect16_9=%d\n",
+                g_assets_root, g_save_root, (int)g_cfg.use_vulkan, (int)g_cfg.aspect_16_9);
+    }
     if (g_cfg.use_vulkan) {
+        fprintf(stderr, "[claw2-ps5] calling ps5_vk_init...\n");
         g_vk_active = ps5_vk_init();
+        fprintf(stderr, "[claw2-ps5] ps5_vk_init -> %d\n", (int)g_vk_active);
         if (!g_vk_active) {
             fprintf(stderr, "[claw2-ps5] RADV Vulkan init failed; falling back to SDL2 software\n");
         }
     }
     Uint32 sdl_flags = SDL_INIT_AUDIO | SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS;
     if (!g_vk_active) sdl_flags |= SDL_INIT_VIDEO;
+    fprintf(stderr, "[claw2-ps5] calling SDL_Init(0x%x)...\n", (unsigned)sdl_flags);
     if (SDL_Init(sdl_flags) != 0) {
         fprintf(stderr, "[claw2-ps5] SDL_Init failed: %s\n", SDL_GetError());
         return 1;
     }
+    fprintf(stderr, "[claw2-ps5] SDL_Init OK\n");
     if (!g_vk_active) {
         SDL_SetHint(SDL_HINT_FRAMEBUFFER_ACCELERATION, "0");
         g_window = SDL_CreateWindow("Claw 2", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -173,8 +185,10 @@ int main(int argc, char** argv) {
         }
     }
 
+    fprintf(stderr, "[claw2-ps5] calling claw_input_init...\n");
     claw_input_init();
 
+    fprintf(stderr, "[claw2-ps5] calling wasm_rt_init + instantiate...\n");
     wasm_rt_init();
     memset(&g_claw, 0, sizeof(g_claw));
     memset(&g_env, 0, sizeof(g_env));
@@ -184,6 +198,7 @@ int main(int argc, char** argv) {
     w2c_Claw2_0x5F_wasm_call_ctors(&g_claw);
 
     /* Call main(0, NULL) */
+    fprintf(stderr, "[claw2-ps5] calling Claw2 main()...\n");
     u32 rc = w2c_Claw2_0x5F_main_argc_argv(&g_claw, 0, 0);
     fprintf(stderr, "[claw2-ps5] main() returned %u (main_loop_running=%d)\n",
             rc, (int)g_main_loop_running);
