@@ -24,11 +24,14 @@ extern uint32_t g_rendered_frames;
 extern bool g_claw_started;
 extern const char* g_dump_frame_path;
 extern volatile bool g_in_menu;
+extern uint64_t g_frame_shader_us;
+extern uint32_t g_frame_shader_calls;
 
 typedef struct {
     bool aspect_16_9;
     bool filter_linear;
     bool use_vulkan;
+    bool perf_log;
 } ClawConfig;
 
 extern ClawConfig g_cfg;
@@ -177,6 +180,7 @@ int  claw_shader_render_palette(u32 input_ptr, u32 palette_ptr, u32 output_ptr,
 typedef void (*claw_main_loop_fn)(void);
 extern u32 g_main_loop_func_idx;
 extern bool g_main_loop_running;
+extern uint32_t g_frame_invoke_calls;
 
 #ifdef __cplusplus
 }

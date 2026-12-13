@@ -24,7 +24,7 @@ set(HOST_SOURCES
 add_library(claw2_gen STATIC ${CLAW2_GEN_SOURCES})
 if(PS5)
     target_include_directories(claw2_gen PUBLIC "${GEN_DIR}")
-    target_compile_options(claw2_gen PRIVATE -O3 -march=znver2 -fno-math-errno -w)
+    target_compile_options(claw2_gen PRIVATE -O3 -march=znver2 -flto=thin -fno-math-errno -ffp-contract=fast -fomit-frame-pointer -funroll-loops -DWASM_RT_USE_STACK_DEPTH_COUNT=0 -w)
 else()
     target_include_directories(claw2_gen PUBLIC "${GEN_DIR}" /usr/include)
     target_compile_options(claw2_gen PRIVATE -O2 -w)
@@ -49,7 +49,7 @@ if(PS5)
         SDL2
         m
     )
-    target_compile_options(claw2-ps5 PRIVATE -O3 -march=znver2 -fno-math-errno -Wall -Wextra -Wno-unused-parameter)
+    target_compile_options(claw2-ps5 PRIVATE -O3 -march=znver2 -fno-math-errno -ffp-contract=fast -fomit-frame-pointer -Wall -Wextra -Wno-unused-parameter)
 else()
     find_package(SDL2 REQUIRED)
     add_executable(claw2-host ${HOST_SOURCES})

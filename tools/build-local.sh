@@ -34,6 +34,7 @@ docker run --rm --platform linux/amd64 \
     set -euo pipefail
     mkdir -p build/gen
     wasm2c --module-name=Claw2 --num-outputs=8 /claw2-src/web/Claw2.wasm -o build/gen/Claw2.c
+    python3 tools/optimize-wasm2c.py build/gen/Claw2-impl.h
     bash tools/fetch-deps.sh
     python3 tools/fetch-assets.py
     bash tools/build-ps5.sh

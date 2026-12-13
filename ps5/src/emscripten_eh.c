@@ -10,13 +10,25 @@
 
 #define MAX_INVOKE_DEPTH 512
 
+#if defined(__GNUC__) && defined(__x86_64__)
+typedef void* FastJmpBuf[5];
+#define FAST_SETJMP(b) __builtin_setjmp(b)
+#define FAST_LONGJMP(b) __builtin_longjmp((b), 1)
+#else
+typedef jmp_buf FastJmpBuf;
+#define FAST_SETJMP(b) setjmp(b)
+#define FAST_LONGJMP(b) longjmp((b), 1)
+#endif
+
 typedef struct {
-    jmp_buf env;
+    FastJmpBuf env;
     u32 saved_sp;
 } InvokeFrame;
 
 static InvokeFrame g_invoke_stack[MAX_INVOKE_DEPTH];
 static int g_invoke_depth = 0;
+
+uint32_t g_frame_invoke_calls = 0;
 
 static u32 g_last_thrown_ptr = 0;
 static u32 g_uncaught_exceptions = 0;
@@ -29,7 +41,7 @@ static int g_caught_depth = 0;
 static void eh_throw_ptr(u32 ptr) {
     g_last_thrown_ptr = ptr;
     if (g_invoke_depth > 0) {
-        longjmp(g_invoke_stack[g_invoke_depth - 1].env, 1);
+        FAST_LONGJMP(g_invoke_stack[g_invoke_depth - 1].env);
     }
     fprintf(stderr, "[emscripten_eh] Uncaught C++ exception ptr=0x%x\n", ptr);
     abort();
@@ -202,25 +214,26 @@ u32 w2c_env_0x5F_cxa_find_matching_catch_5(struct w2c_env* env, u32 a0, u32 a1, 
 #define INVOKE_RET(name, ret_t, zero_val, fn_sig, call_args, ...) \
 ret_t w2c_env_##name(struct w2c_env* env, u32 idx, ##__VA_ARGS__) { \
     (void)env; \
+    g_frame_invoke_calls++; \
     const wasm_rt_funcref_t* ref = claw_table_get(idx); \
-    if (!ref || !ref->func) { \
+    if (__builtin_expect(!ref || !ref->func, 0)) { \
         fprintf(stderr, "[emscripten_eh] Null indirect call in " #name " idx=%u\n", idx); \
         return zero_val; \
     } \
-    if (g_invoke_depth >= MAX_INVOKE_DEPTH) { \
+    if (__builtin_expect(g_invoke_depth >= MAX_INVOKE_DEPTH, 0)) { \
         fprintf(stderr, "[emscripten_eh] invoke stack overflow\n"); \
         abort(); \
     } \
     InvokeFrame* frame = &g_invoke_stack[g_invoke_depth++]; \
-    frame->saved_sp = w2c_Claw2_emscripten_stack_get_current(&g_claw); \
-    if (setjmp(frame->env) == 0) { \
+    frame->saved_sp = g_claw.w2c_0x5F_stack_pointer; \
+    if (FAST_SETJMP(frame->env) == 0) { \
         typedef ret_t (*fn_t) fn_sig; \
         ret_t res = ((fn_t)ref->func) call_args; \
         g_invoke_depth--; \
         return res; \
     } else { \
-        g_invoke_depth--; \
-        w2c_Claw2_0x5Femscripten_stack_restore(&g_claw, frame->saved_sp); \
+        u32 saved_sp = g_invoke_stack[--g_invoke_depth].saved_sp; \
+        w2c_Claw2_0x5Femscripten_stack_restore(&g_claw, saved_sp); \
         w2c_Claw2_setThrew(&g_claw, 1, g_last_thrown_ptr); \
         return zero_val; \
     } \
@@ -229,24 +242,25 @@ ret_t w2c_env_##name(struct w2c_env* env, u32 idx, ##__VA_ARGS__) { \
 #define INVOKE_VOID(name, fn_sig, call_args, ...) \
 void w2c_env_##name(struct w2c_env* env, u32 idx, ##__VA_ARGS__) { \
     (void)env; \
+    g_frame_invoke_calls++; \
     const wasm_rt_funcref_t* ref = claw_table_get(idx); \
-    if (!ref || !ref->func) { \
+    if (__builtin_expect(!ref || !ref->func, 0)) { \
         fprintf(stderr, "[emscripten_eh] Null indirect call in " #name " idx=%u\n", idx); \
         return; \
     } \
-    if (g_invoke_depth >= MAX_INVOKE_DEPTH) { \
+    if (__builtin_expect(g_invoke_depth >= MAX_INVOKE_DEPTH, 0)) { \
         fprintf(stderr, "[emscripten_eh] invoke stack overflow\n"); \
         abort(); \
     } \
     InvokeFrame* frame = &g_invoke_stack[g_invoke_depth++]; \
-    frame->saved_sp = w2c_Claw2_emscripten_stack_get_current(&g_claw); \
-    if (setjmp(frame->env) == 0) { \
+    frame->saved_sp = g_claw.w2c_0x5F_stack_pointer; \
+    if (FAST_SETJMP(frame->env) == 0) { \
         typedef void (*fn_t) fn_sig; \
         ((fn_t)ref->func) call_args; \
         g_invoke_depth--; \
     } else { \
-        g_invoke_depth--; \
-        w2c_Claw2_0x5Femscripten_stack_restore(&g_claw, frame->saved_sp); \
+        u32 saved_sp = g_invoke_stack[--g_invoke_depth].saved_sp; \
+        w2c_Claw2_0x5Femscripten_stack_restore(&g_claw, saved_sp); \
         w2c_Claw2_setThrew(&g_claw, 1, g_last_thrown_ptr); \
     } \
 }

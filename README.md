@@ -37,12 +37,15 @@ USB **Keyboards** (arrows, Space, Enter, Escape, Ctrl, Alt, Shift, A–Z, 0–9)
 ## Configuration & Saves (`/data/claw2`)
 
 - **Save files**: `settings.ini`, `CLAW.USR`, `Players/`
-- **Video config (`/data/claw2/claw2-ps5.ini`)**:
+- **Config (`/data/claw2/claw2-ps5.ini`)**:
   ```ini
   [Video]
   AspectRatio=16:9   # 16:9 or 4:3
   Filter=linear      # linear or nearest
   Renderer=vulkan    # vulkan or software
+
+  [Debug]
+  PerfLog=off        # off or on (log slow frames >= 17ms to claw2-ps5.log)
   ```
 
 ---

@@ -40,7 +40,6 @@ typedef struct {
 
 static PadState g_pad_state;
 static f64 g_gp_ts = 1.0;
-static u32 g_last_btn_mask = 0;
 static u32 g_prev_synth_mask = 0;
 static bool g_circle_down = false;
 static bool g_circle_sent_esc = false;
@@ -106,10 +105,6 @@ static void try_open_pad(void) {
                         i, n, (void*)g_pad, g_pad ? SDL_GameControllerName(g_pad) : SDL_GetError());
                 if (g_pad) break;
             }
-        }
-        if (g_pad) {
-            SDL_JoystickUpdate();
-            SDL_GameControllerUpdate();
         }
     }
     bool now_conn = is_pad_physically_connected(g_pad);
@@ -241,7 +236,6 @@ static void update_pad_state_and_synth_keys(void) {
         SDL_CONTROLLER_BUTTON_DPAD_RIGHT     /* 15: D-Pad Right */
     };
 
-    u32 btn_mask = 0;
     for (int i = 0; i < 16; i++) {
         if (i == 6 || i == 7) {
             Sint16 tv = SDL_GameControllerGetAxis(
@@ -258,13 +252,8 @@ static void update_pad_state_and_synth_keys(void) {
             g_pad_state.buttons[i] = p;
             g_pad_state.button_vals[i] = p ? 1.0 : 0.0;
         }
-        if (g_pad_state.buttons[i]) btn_mask |= (1u << i);
     }
 
-    if (btn_mask != g_last_btn_mask) {
-        g_last_btn_mask = btn_mask;
-        fprintf(stderr, "[claw_input] pad buttons=0x%04x\n", btn_mask);
-    }
     /* Use pure keyboard synthesis for 1:1 single-step menu & gameplay control
      * without double-input from Emscripten Gamepad API. */
     u32 synth = 0;

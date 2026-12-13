@@ -90,6 +90,7 @@ for symbol in regcomp regexec regfree regerror qsort_r open_memstream dladdr mks
 done
 
 "$sdk/bin/prospero-lld" -T "$root/src/runtime/ps5.ld" -L "$native" --eh-frame-hdr --gc-sections \
+    --lto-O3 --lto-CGO3 \
     --no-dependent-libraries --error-limit=0 --exclude-libs=ALL \
     --version-script "$native/app-symbols.map" -e _start "${wraps[@]}" \
     -o "$work/pie.elf" "$prefix/lib/ps5-crt.o" ${objects[@]+"${objects[@]}"} \

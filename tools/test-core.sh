@@ -11,6 +11,7 @@ fi
 echo "==> Transpiling web/Claw2.wasm via wasm2c..."
 mkdir -p "$ROOT_DIR/ps5/build/gen"
 wasm2c --module-name=Claw2 --num-outputs=8 "$CLAW2_DIR/web/Claw2.wasm" -o "$ROOT_DIR/ps5/build/gen/Claw2.c"
+python3 "$ROOT_DIR/ps5/tools/optimize-wasm2c.py" "$ROOT_DIR/ps5/build/gen/Claw2-impl.h"
 cp -f /usr/include/wasm-rt.h "$ROOT_DIR/ps5/build/gen/wasm-rt.h" 2>/dev/null || true
 
 echo "==> Building claw2-host..."

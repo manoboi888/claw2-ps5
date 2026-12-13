@@ -17,6 +17,7 @@ ClawConfig g_cfg = {
     .aspect_16_9 = true,
     .filter_linear = true,
     .use_vulkan = true,
+    .perf_log = false,
 };
 
 #ifdef __PROSPERO__
@@ -209,10 +210,15 @@ void claw_config_save(void) {
         "# Filter: linear (smooth) or nearest (sharp pixels)\n"
         "Filter=%s\n"
         "# Renderer: vulkan (RADV hardware GPU) or software (SDL2 fallback)\n"
-        "Renderer=%s\n",
+        "Renderer=%s\n"
+        "\n"
+        "[Debug]\n"
+        "# PerfLog: off (default) or on (log slow frames >= 17ms to claw2-ps5.log)\n"
+        "PerfLog=%s\n",
         g_cfg.aspect_16_9 ? "16:9" : "4:3",
         g_cfg.filter_linear ? "linear" : "nearest",
-        g_cfg.use_vulkan ? "vulkan" : "software");
+        g_cfg.use_vulkan ? "vulkan" : "software",
+        g_cfg.perf_log ? "on" : "off");
     fclose(f);
 }
 
@@ -241,6 +247,9 @@ void claw_config_load(void) {
             g_cfg.filter_linear = (strcasecmp(v, "nearest") != 0);
         } else if (strcasecmp(k, "Renderer") == 0) {
             g_cfg.use_vulkan = (strcasecmp(v, "software") != 0);
+        } else if (strcasecmp(k, "PerfLog") == 0) {
+            g_cfg.perf_log = (strcasecmp(v, "on") == 0 || strcasecmp(v, "true") == 0 ||
+                              strcmp(v, "1") == 0 || strcasecmp(v, "yes") == 0);
         }
     }
     fclose(f);
@@ -279,9 +288,10 @@ void claw_storage_init(void) {
     mkdir_recursive(g_save_root);
 #endif
     claw_config_load();
-    fprintf(stderr, "[claw2-ps5] storage route=%s data=%s assets=%s aspect=%s filter=%s renderer=%s\n",
+    fprintf(stderr, "[claw2-ps5] storage route=%s data=%s assets=%s aspect=%s filter=%s renderer=%s perf_log=%s\n",
             route, g_save_root, g_assets_root,
             g_cfg.aspect_16_9 ? "16:9" : "4:3",
             g_cfg.filter_linear ? "linear" : "nearest",
-            g_cfg.use_vulkan ? "vulkan" : "software");
+            g_cfg.use_vulkan ? "vulkan" : "software",
+            g_cfg.perf_log ? "on" : "off");
 }

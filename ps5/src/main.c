@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #ifdef __PROSPERO__
@@ -29,6 +30,13 @@ static SDL_Renderer* g_renderer = NULL;
 static SDL_Texture* g_texture = NULL;
 static u32 g_tex_w = 0, g_tex_h = 0;
 static bool g_vk_active = false;
+static uint64_t g_frame_present_us = 0;
+
+static uint64_t now_us(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)ts.tv_nsec / 1000ULL;
+}
 
 static void dump_ppm_if_requested(u32 w, u32 h, const u8* rgba) {
     if (!g_dump_frame_path || !rgba || w == 0 || h == 0) return;
@@ -51,7 +59,9 @@ void claw_video_present(u32 w, u32 h, u32 pixels_ptr) {
 
 #ifdef __PROSPERO__
     if (g_vk_active) {
+        uint64_t pt0 = now_us();
         ps5_vk_present(w, h, pixels);
+        g_frame_present_us += now_us() - pt0;
         g_rendered_frames++;
         dump_ppm_if_requested(w, h, (const u8*)pixels);
         return;
@@ -204,8 +214,14 @@ int main(int argc, char** argv) {
             rc, (int)g_main_loop_running);
 
     uint32_t frame_count = 0;
+    uint32_t last_perf_log_frame = 0;
     while (!g_quit_requested && g_main_loop_running) {
         Uint32 frame_start = SDL_GetTicks();
+        uint64_t t0 = now_us();
+        g_frame_present_us = 0;
+        g_frame_shader_us = 0;
+        g_frame_shader_calls = 0;
+        g_frame_invoke_calls = 0;
 
         if (virt_pad) {
             if (frame_count == 30) SDL_JoystickSetVirtualButton(virt_pad, SDL_CONTROLLER_BUTTON_DPAD_DOWN, 1);
@@ -217,13 +233,29 @@ int main(int argc, char** argv) {
         }
 
         claw_input_poll();
+        uint64_t t1 = now_us();
 
         const wasm_rt_funcref_t* loop_ref = claw_table_get(g_main_loop_func_idx);
         if (!loop_ref || !loop_ref->func) break;
         typedef void (*loop_fn_t)(void*);
         ((loop_fn_t)loop_ref->func)(loop_ref->module_instance);
+        uint64_t t2 = now_us();
 
         claw_audio_pump();
+        uint64_t t3 = now_us();
+
+        uint64_t total_us = t3 - t0;
+        if (g_cfg.perf_log && total_us >= 17000 && (frame_count - last_perf_log_frame) >= 30) {
+            uint64_t input_us = t1 - t0;
+            uint64_t loop_us = t2 - t1;
+            uint64_t sim_us = loop_us > g_frame_present_us ? (loop_us - g_frame_present_us) : 0;
+            uint64_t audio_us = t3 - t2;
+            fprintf(stderr, "[perf] frame=%u total=%.2fms (sim=%.2fms sh=%.2fms/%u inv=%u present=%.2fms audio=%.2fms input=%.2fms)\n",
+                    frame_count, total_us / 1000.0, sim_us / 1000.0,
+                    g_frame_shader_us / 1000.0, g_frame_shader_calls, g_frame_invoke_calls,
+                    g_frame_present_us / 1000.0, audio_us / 1000.0, input_us / 1000.0);
+            last_perf_log_frame = frame_count;
+        }
 
         frame_count++;
         if (smoke_frames > 0 && frame_count >= smoke_frames) {
