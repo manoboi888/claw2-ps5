@@ -1,0 +1,85 @@
+name: Build title ZIP (personal use only — do not redistribute)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: claw2-ps5-title-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Cross-build and stage PPSA99743.zip (personal use only)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Compute pinned image tag
+        id: image
+        run: echo "tag=$(bash tools/build-local.sh --print-image-tag)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build pinned toolchain image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: Dockerfile
+          load: true
+          tags: ${{ steps.image.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and stage title package inside pinned container
+        run: |
+          set -euo pipefail
+          bash tools/build-local.sh \
+            --cache "$RUNNER_TEMP/cache" \
+            --out "$RUNNER_TEMP/dist"
+
+      - name: Inspect and summarize output
+        env:
+          IS_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          set -euo pipefail
+          title_id=$(bash tools/pins.sh get expect.title_zip.title_id)
+          dist="$RUNNER_TEMP/dist"
+          echo "repository visibility: private=${IS_PRIVATE:-false}"
+          cat "$dist/self-inspect.txt"
+          ls -lh "$dist"
+          sha256sum \
+            "$dist/$title_id/eboot.bin" \
+            "$dist/$title_id/sce_module/libc.prx" \
+            "$dist/$title_id.zip"
+          {
+            echo "## Personal use only — do not redistribute"
+            echo
+            echo "This package combines \`captainclawnet/Claw2\` with GPL-3.0 PS5 runtime"
+            echo "code. Keep it for your own non-commercial use and do not redistribute."
+            echo
+            echo '```'
+            sha256sum \
+              "$dist/$title_id/eboot.bin" \
+              "$dist/$title_id/sce_module/libc.prx" \
+              "$dist/$title_id.zip"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifact (short-lived, personal use only)
+        if: ${{ github.event.repository.private }}
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: claw2-ps5-PPSA99743-PERSONAL-USE-ONLY-DO-NOT-REDISTRIBUTE
+          path: |
+            ${{ runner.temp }}/dist/PPSA99743.zip
+            ${{ runner.temp }}/dist/PPSA99743.zip.sha256
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0

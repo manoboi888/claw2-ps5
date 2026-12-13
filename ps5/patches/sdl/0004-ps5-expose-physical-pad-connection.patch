@@ -1,0 +1,23 @@
+--- a/src/joystick/ps5/SDL_ps5joystick.c
++++ b/src/joystick/ps5/SDL_ps5joystick.c
+@@ -52,0 +53 @@
++    SDL_bool physically_connected;
+@@ -147,0 +149,8 @@
++}
++
++/* Private static-link extension: Attached only tracks the logged-in user. */
++SDL_bool SDL_PS5JoystickConnected(SDL_Joystick *joystick);
++SDL_bool SDL_PS5JoystickConnected(SDL_Joystick *joystick)
++{
++    PS5_PadContext *ctx = joystick ? PS5_JoystickGetPadContext(joystick) : NULL;
++    return ctx ? ctx->physically_connected : SDL_FALSE;
+@@ -227 +236,2 @@
+-    if(err) {
++    ctx->physically_connected = (!err && pad.connected) ? SDL_TRUE : SDL_FALSE;
++    if (err) {
+@@ -228,0 +239,2 @@
++    }
++    if (!ctx->physically_connected) {
+@@ -367,0 +380,2 @@
++    ctx->physically_connected = SDL_FALSE;
++    SDL_zero(ctx->pad);

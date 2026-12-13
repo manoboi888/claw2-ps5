@@ -1,0 +1,40 @@
+--- a/src/video/ps5/SDL_ps5video.c
++++ b/src/video/ps5/SDL_ps5video.c
+@@ -26,7 +26,6 @@
+ #include <errno.h>
+ 
+ #include "SDL_ps5video.h"
+-#include "SDL_ps5keyboard.h"
+ #include "SDL_ps5remote.h"
+ #include "SDL_ps5osmesa.h"
+ 
+@@ -308,7 +307,6 @@
+ 
+ static void PS5_PumpEvents(_THIS)
+ {
+-    PS5_Keyboard_PumpEvents();
+     PS5_Remote_PumpEvents();
+ }
+ 
+@@ -329,9 +327,8 @@
+         return NULL;
+     }
+ 
++    /* Native PS5 title does not load the keyboard/IME services. */
+     PS5_Remote_Init();
+-    PS5_Keyboard_Init();
+-    PS5_Keyboard_Open();
+ 
+     device->VideoInit = PS5_VideoInit;
+     device->VideoQuit = PS5_VideoQuit;
+@@ -343,10 +340,6 @@
+     device->CreateWindowFramebuffer = PS5_CreateWindowFramebuffer;
+     device->UpdateWindowFramebuffer = PS5_UpdateWindowFramebuffer;
+     device->DestroyWindowFramebuffer = PS5_DestroyWindowFramebuffer;
+-    device->HasScreenKeyboardSupport = PS5_HasScreenKeyboardSupport;
+-    device->ShowScreenKeyboard = PS5_ShowScreenKeyboard;
+-    device->HideScreenKeyboard = PS5_HideScreenKeyboard;
+-    device->IsScreenKeyboardShown = PS5_IsScreenKeyboardShown;
+     device->free = PS5_DestroyDevice;
+ 
+ #ifdef SDL_VIDEO_OPENGL_OSMESA

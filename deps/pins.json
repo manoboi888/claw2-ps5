@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "toolchain": {
+    "base_image": "ubuntu:24.04",
+    "apt_packages": "deps/apt-packages.txt"
+  },
+  "sources": [
+    {
+      "name": "Claw2",
+      "kind": "git",
+      "url": "https://github.com/captainclawnet/Claw2.git",
+      "pin": "8fc880701ded6119a929e75e91cf4b6635508181",
+      "license": "Proprietary / Unlicensed game assets (personal use only)"
+    },
+    {
+      "name": "ps5-payload-sdk",
+      "kind": "sdk-git",
+      "url": "https://github.com/ps5-payload-dev/sdk.git",
+      "pin": "611893fc25ef3e138f5bc2c90d829d8b58174cd2",
+      "dest": "ps5/.deps/ps5-payload-sdk",
+      "license": "GPL-3.0"
+    },
+    {
+      "name": "ps5-payload-sdk-base",
+      "kind": "archive",
+      "url": "https://github.com/ps5-payload-dev/sdk/releases/download/v0.42/ps5-payload-sdk.zip",
+      "pin": "v0.42",
+      "sha256": "8cfbc7cd5811e719eb4f0c47eea668d3dc7b40bc8ab11c4a5031d40c23ec02da",
+      "dest": "ps5/.deps/cache/ps5-payload-sdk.zip",
+      "license": "GPL-3.0"
+    },
+    {
+      "name": "SDL",
+      "kind": "tarball",
+      "url": "https://codeload.github.com/ps5-payload-dev/SDL/tar.gz/ee4c47dc0d617b3bc8f35108f9956baf228a1322",
+      "pin": "ee4c47dc0d617b3bc8f35108f9956baf228a1322",
+      "sha256": "869cf9d26ae7ff9f73c05762f0a5cc988655d90bd7ce9167c4d4e0d76634dd31",
+      "dest": "ps5/.deps/src/SDL-ee4c47dc0d617b3bc8f35108f9956baf228a1322",
+      "license": "zlib"
+    },
+    {
+      "name": "zlib",
+      "kind": "git",
+      "url": "https://github.com/madler/zlib.git",
+      "pin": "51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf",
+      "tag": "v1.3.1",
+      "dest": "ps5/.deps/src/zlib",
+      "license": "zlib"
+    },
+    {
+      "name": "PS5_Mesa",
+      "kind": "git",
+      "url": "https://github.com/mpereiraesaa/PS5_Mesa.git",
+      "pin": "01d70579b8d410d6a482e36c6f184798ae4c83ad",
+      "dest": "ps5/.deps/src/PS5_Mesa",
+      "license": "MIT"
+    },
+    {
+      "name": "ps5-native-app-boilerplate",
+      "kind": "tarball",
+      "url": "https://codeload.github.com/manoboi888/ps5-native-app-boilerplate/tar.gz/44ae1dab529654eac795d2a7c4f5a0425102b8d7",
+      "pin": "44ae1dab529654eac795d2a7c4f5a0425102b8d7",
+      "sha256": "d3d78f6e64e1a26ab251b766f8a9c821fa8d416d202bdd9881f5c98dcc671d98",
+      "dest": "ps5/native",
+      "license": "GPL-3.0-or-later"
+    }
+  ],
+  "expect": {
+    "title_zip": {
+      "title_id": "PPSA99743",
+      "content_id": "UP9000-PPSA99743_00-CLAW2PS5NATIVE00",
+      "title_name": "Claw 2"
+    }
+  }
+}

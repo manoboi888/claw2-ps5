@@ -1,0 +1,17 @@
+.cache/
+dist/
+ps5/.deps/
+ps5/build/
+ps5/assets/
+ps5/native/
+*.zip
+*.zip.sha256
+*.tar.gz
+*.bin
+*.prx
+*.elf
+*.o
+*.a
+*.so
+*.wasm
+.DS_Store
