@@ -148,6 +148,7 @@ void ps5_vk_present(u32 w, u32 h, const void* rgba_pixels);
 void ps5_vk_shutdown(void);
 
 void claw_posix_init(const char* assets_root, const char* save_root);
+void claw_on_state_refresh(u32 claw_mgr_ptr);
 void claw_video_present(u32 w, u32 h, u32 pixels_ptr);
 void claw_audio_init(void);
 void claw_audio_pump(void);

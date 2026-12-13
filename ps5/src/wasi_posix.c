@@ -47,6 +47,21 @@ static void track_menu_state_from_log(const char* buf, size_t len) {
     }
 }
 
+void claw_on_state_refresh(u32 claw_mgr_ptr) {
+    if (!claw_mgr_ptr) return;
+    u32 state_ptr = mem_read_u32(claw_mgr_ptr + 156u);
+    if (!state_ptr) return;
+    u32 vtbl = mem_read_u32(state_ptr);
+    u32 fn_idx = vtbl ? mem_read_u32(vtbl + 24u) : 0u;
+    const wasm_rt_funcref_t* ref = fn_idx ? claw_table_get(fn_idx) : NULL;
+    if (ref && ref->func) {
+        typedef u32 (*get_state_id_fn)(void*, u32);
+        u32 state_id = ((get_state_id_fn)ref->func)(ref->module_instance, state_ptr);
+        /* 3 = single-player, 4 = multiplayer; all other states are menus/overlays */
+        g_in_menu = (state_id != 3u && state_id != 4u);
+    }
+}
+
 static const char* g_env_vars[] = {
     "SDL_RENDER_DRIVER=software",
     "HOME=/save",

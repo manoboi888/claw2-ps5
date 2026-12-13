@@ -95,12 +95,30 @@ def optimize_impl_header(path: Path) -> bool:
     return True
 
 
+def hook_state_refresh(claw2_0_path: Path) -> bool:
+    text = claw2_0_path.read_text(encoding="utf-8")
+    if "claw_on_state_refresh" in text:
+        return False
+    sig = "void w2c_Claw2_CClawMgr0x3A0x3ArefreshSocialPresence0x280x29(w2c_Claw2* instance, u32 var_p0) {\n"
+    idx = text.find(sig)
+    if idx < 0:
+        raise RuntimeError(f"Failed to find refreshSocialPresence in {claw2_0_path}")
+    insert_at = idx + len(sig)
+    hook = "  extern void claw_on_state_refresh(u32);\n  claw_on_state_refresh(var_p0);\n"
+    claw2_0_path.write_text(text[:insert_at] + hook + text[insert_at:], encoding="utf-8")
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("impl_header", type=Path)
     args = parser.parse_args()
     changed = optimize_impl_header(args.impl_header)
     print(f"[optimize-wasm2c] {args.impl_header}: {'patched' if changed else 'already patched'}")
+    claw2_0 = args.impl_header.parent / "Claw2_0.c"
+    if claw2_0.exists():
+        hooked = hook_state_refresh(claw2_0)
+        print(f"[optimize-wasm2c] {claw2_0}: {'hooked' if hooked else 'already hooked'}")
     return 0
 
 
