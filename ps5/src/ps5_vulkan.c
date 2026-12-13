@@ -198,7 +198,7 @@ bool ps5_vk_init(void) {
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pApplicationName = "Claw 2",
         .applicationVersion = 1,
-        .apiVersion = VK_API_VERSION_1_1,
+        .apiVersion = VK_API_VERSION_1_3,
     };
     VkInstanceCreateInfo ici = {
         .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
@@ -242,21 +242,35 @@ bool ps5_vk_init(void) {
         return false;
     }
 
-    uint32_t mode_count = 4;
-    VkDisplayModePropertiesKHR mode_props[4];
+    uint32_t mode_count = 16;
+    VkDisplayModePropertiesKHR mode_props[16];
     VkResult mres = p_vkGetDisplayModePropertiesKHR(g_vk.phys, disp_props.display, &mode_count, mode_props);
     if ((mres != VK_SUCCESS && mres != VK_INCOMPLETE) || mode_count == 0) {
         fprintf(stderr, "[claw_vk] No display modes (res=%d count=%u)\n", (int)mres, mode_count);
         ps5_vk_shutdown();
         return false;
     }
-    VkDisplayModeKHR chosen_mode = mode_props[0].displayMode;
+    uint32_t chosen_idx = 0;
     for (uint32_t i = 0; i < mode_count; i++) {
-        if (mode_props[i].parameters.refreshRate <= 65000) {
-            chosen_mode = mode_props[i].displayMode;
+        fprintf(stderr, "[claw_vk] mode[%u]: %ux%u @ %u mHz\n", i,
+                mode_props[i].parameters.visibleRegion.width,
+                mode_props[i].parameters.visibleRegion.height,
+                mode_props[i].parameters.refreshRate);
+    }
+    for (uint32_t i = 0; i < mode_count; i++) {
+        if (mode_props[i].parameters.visibleRegion.width == 1920 &&
+            mode_props[i].parameters.visibleRegion.height == 1080 &&
+            mode_props[i].parameters.refreshRate <= 65000) {
+            chosen_idx = i;
             break;
         }
+        if (mode_props[i].parameters.refreshRate <= 65000 &&
+            mode_props[chosen_idx].parameters.refreshRate > 65000) {
+            chosen_idx = i;
+        }
     }
+    VkDisplayModeKHR chosen_mode = mode_props[chosen_idx].displayMode;
+    VkExtent2D chosen_ext = mode_props[chosen_idx].parameters.visibleRegion;
 
     VkDisplaySurfaceCreateInfoKHR dsci = {
         .sType = VK_STRUCTURE_TYPE_DISPLAY_SURFACE_CREATE_INFO_KHR,
@@ -266,7 +280,7 @@ bool ps5_vk_init(void) {
         .transform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
         .globalAlpha = 1.0f,
         .alphaMode = VK_DISPLAY_PLANE_ALPHA_OPAQUE_BIT_KHR,
-        .imageExtent = { 1920, 1080 },
+        .imageExtent = chosen_ext,
     };
     if (p_vkCreateDisplayPlaneSurfaceKHR(g_vk.instance, &dsci, NULL, &g_vk.surface) != VK_SUCCESS) {
         fprintf(stderr, "[claw_vk] vkCreateDisplayPlaneSurfaceKHR failed\n");
@@ -356,9 +370,27 @@ bool ps5_vk_init(void) {
 
     p_vkGetDeviceQueue(g_vk.device, g_vk.q_family, 0, &g_vk.queue);
 
+    VkPhysicalDeviceMemoryProperties mp;
+    p_vkGetPhysicalDeviceMemoryProperties(g_vk.phys, &mp);
+    fprintf(stderr, "[claw_vk] memTypes=%u heaps=%u\n", mp.memoryTypeCount, mp.memoryHeapCount);
+    for (uint32_t i = 0; i < mp.memoryTypeCount; i++) {
+        fprintf(stderr, "[claw_vk]   type[%u]: flags=0x%x heap=%u\n",
+                i, (unsigned)mp.memoryTypes[i].propertyFlags, mp.memoryTypes[i].heapIndex);
+    }
+    PFN_vkGetMemoryHostPointerPropertiesEXT p_vkGetMemoryHostPointerPropertiesEXT =
+        (PFN_vkGetMemoryHostPointerPropertiesEXT)p_vkGetDeviceProcAddr(g_vk.device, "vkGetMemoryHostPointerPropertiesEXT");
+    if (p_vkGetMemoryHostPointerPropertiesEXT) {
+        static uint8_t __attribute__((aligned(16384))) dummy_page[16384];
+        VkMemoryHostPointerPropertiesEXT hp = { .sType = VK_STRUCTURE_TYPE_MEMORY_HOST_POINTER_PROPERTIES_EXT };
+        VkResult hres = p_vkGetMemoryHostPointerPropertiesEXT(
+            g_vk.device, VK_EXTERNAL_MEMORY_HANDLE_TYPE_HOST_ALLOCATION_BIT_EXT, dummy_page, &hp);
+        fprintf(stderr, "[claw_vk] GetMemoryHostPointerPropertiesEXT res=%d bits=0x%x\n",
+                (int)hres, (unsigned)hp.memoryTypeBits);
+    }
+
     VkSurfaceCapabilitiesKHR caps;
     p_vkGetPhysicalDeviceSurfaceCapabilitiesKHR(g_vk.phys, g_vk.surface, &caps);
-    uint32_t sw = 1920, sh = 1080;
+    uint32_t sw = chosen_ext.width, sh = chosen_ext.height;
     if (sw < caps.minImageExtent.width) sw = caps.minImageExtent.width;
     if (sw > caps.maxImageExtent.width) sw = caps.maxImageExtent.width;
     if (sh < caps.minImageExtent.height) sh = caps.minImageExtent.height;
@@ -376,7 +408,7 @@ bool ps5_vk_init(void) {
         .imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR,
         .imageExtent = g_vk.swap_extent,
         .imageArrayLayers = 1,
-        .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+        .imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT,
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
         .preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
         .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
