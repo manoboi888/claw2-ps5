@@ -8,6 +8,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #ifdef __PROSPERO__
 extern SDL_bool SDL_PS5JoystickConnected(SDL_Joystick* joystick);
@@ -51,7 +52,13 @@ static float g_cursor_y = 240.0f;
 static u32 g_ext_mouse_buttons = 0;
 static u32 g_pad_mouse_buttons = 0;
 static u32 g_prev_mouse_buttons = 0;
-static Uint32 g_last_pad_ticks = 0;
+static uint64_t g_last_cursor_us = 0;
+
+static uint64_t pad_now_us(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint64_t)ts.tv_sec * 1000000ULL + (uint64_t)(ts.tv_nsec / 1000ULL);
+}
 
 static u32 g_pointer_struct_size = 64;
 static u32 g_pointer_window_data = 0;
@@ -396,29 +403,35 @@ static void update_pad_state_and_synth_keys(void) {
     }
     g_aspect_combo_down = aspect_combo_now;
 
-    /* Right Stick: move virtual cursor (640x480), R2/R3 = Left Click, L2 = Right Click */
-    Uint32 now_ticks = SDL_GetTicks();
-    float dt = g_last_pad_ticks ? (float)(now_ticks - g_last_pad_ticks) / 1000.0f : (1.0f / 60.0f);
-    g_last_pad_ticks = now_ticks;
-    if (dt < 0.001f) dt = 0.001f;
-    if (dt > 0.05f) dt = 0.05f;
+    /* Right Stick: move virtual cursor (640x480) at <= 125 Hz using true monotonic dt */
+    uint64_t now_us = pad_now_us();
+    if (g_last_cursor_us == 0) {
+        g_last_cursor_us = now_us;
+    }
+    uint64_t elapsed_us = now_us - g_last_cursor_us;
+    if (elapsed_us >= 8000ULL) {
+        g_last_cursor_us = now_us;
+        float dt = (float)elapsed_us / 1000000.0f;
+        if (dt > 0.05f) dt = 0.05f;
 
-    float rx = (float)g_pad_state.axes[2];
-    float ry = (float)g_pad_state.axes[3];
-    const float deadzone = 0.15f;
-    float dx = 0.0f, dy = 0.0f;
-    if (fabsf(rx) > deadzone) {
-        float s = (fabsf(rx) - deadzone) / (1.0f - deadzone);
-        if (rx < 0.0f) s = -s;
-        dx = s * (0.4f + 0.6f * fabsf(s)) * 380.0f * dt;
-    }
-    if (fabsf(ry) > deadzone) {
-        float s = (fabsf(ry) - deadzone) / (1.0f - deadzone);
-        if (ry < 0.0f) s = -s;
-        dy = s * (0.4f + 0.6f * fabsf(s)) * 380.0f * dt;
-    }
-    if (dx != 0.0f || dy != 0.0f) {
-        claw_mouse_add_delta(dx, dy);
+        float rx = (float)g_pad_state.axes[2];
+        float ry = (float)g_pad_state.axes[3];
+        const float deadzone = 0.15f;
+        float speed = (float)(g_cfg.cursor_speed > 0 ? g_cfg.cursor_speed : 340);
+        float dx = 0.0f, dy = 0.0f;
+        if (fabsf(rx) > deadzone) {
+            float s = (fabsf(rx) - deadzone) / (1.0f - deadzone);
+            if (rx < 0.0f) s = -s;
+            dx = s * (0.35f + 0.65f * fabsf(s)) * speed * dt;
+        }
+        if (fabsf(ry) > deadzone) {
+            float s = (fabsf(ry) - deadzone) / (1.0f - deadzone);
+            if (ry < 0.0f) s = -s;
+            dy = s * (0.35f + 0.65f * fabsf(s)) * speed * dt;
+        }
+        if (dx != 0.0f || dy != 0.0f) {
+            claw_mouse_add_delta(dx, dy);
+        }
     }
 
     u32 pad_btn = 0;
@@ -482,6 +495,9 @@ void claw_input_poll(void) {
 #ifdef __PROSPERO__
     ps5_ext_input_poll();
 #endif
+    if (g_pointer_window_data && !g_pointer_entered) {
+        emit_pointer_event(-1, 0, 0, 0.0f, 0.0f);
+    }
 }
 
 void claw_input_shutdown(void) {

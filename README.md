@@ -46,6 +46,9 @@ USB **Keyboards** (arrows, Space, Enter, Escape, Ctrl, Alt, Shift, A–Z, 0–9)
   Filter=linear      # linear or nearest
   Renderer=vulkan    # vulkan or software
 
+  [Input]
+  CursorSpeed=340    # Right Stick menu cursor speed in px/sec (100-800)
+
   [Debug]
   PerfLog=off        # off or on (log slow frames >= 17ms to claw2-ps5.log)
   ```

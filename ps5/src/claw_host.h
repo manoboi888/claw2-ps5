@@ -32,6 +32,7 @@ typedef struct {
     bool filter_linear;
     bool use_vulkan;
     bool perf_log;
+    int  cursor_speed;
 } ClawConfig;
 
 extern ClawConfig g_cfg;

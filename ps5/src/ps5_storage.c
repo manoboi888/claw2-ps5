@@ -18,6 +18,7 @@ ClawConfig g_cfg = {
     .filter_linear = true,
     .use_vulkan = true,
     .perf_log = false,
+    .cursor_speed = 340,
 };
 
 #ifdef __PROSPERO__
@@ -212,12 +213,17 @@ void claw_config_save(void) {
         "# Renderer: vulkan (RADV hardware GPU) or software (SDL2 fallback)\n"
         "Renderer=%s\n"
         "\n"
+        "[Input]\n"
+        "# CursorSpeed: Right Stick menu cursor speed in pixels/sec (100-800, default 340)\n"
+        "CursorSpeed=%d\n"
+        "\n"
         "[Debug]\n"
         "# PerfLog: off (default) or on (log slow frames >= 17ms to claw2-ps5.log)\n"
         "PerfLog=%s\n",
         g_cfg.aspect_16_9 ? "16:9" : "4:3",
         g_cfg.filter_linear ? "linear" : "nearest",
         g_cfg.use_vulkan ? "vulkan" : "software",
+        g_cfg.cursor_speed,
         g_cfg.perf_log ? "on" : "off");
     fclose(f);
 }
@@ -250,6 +256,11 @@ void claw_config_load(void) {
         } else if (strcasecmp(k, "PerfLog") == 0) {
             g_cfg.perf_log = (strcasecmp(v, "on") == 0 || strcasecmp(v, "true") == 0 ||
                               strcmp(v, "1") == 0 || strcasecmp(v, "yes") == 0);
+        } else if (strcasecmp(k, "CursorSpeed") == 0) {
+            int sp = atoi(v);
+            if (sp < 100) sp = 100;
+            if (sp > 800) sp = 800;
+            g_cfg.cursor_speed = sp;
         }
     }
     fclose(f);
@@ -288,10 +299,11 @@ void claw_storage_init(void) {
     mkdir_recursive(g_save_root);
 #endif
     claw_config_load();
-    fprintf(stderr, "[claw2-ps5] storage route=%s data=%s assets=%s aspect=%s filter=%s renderer=%s perf_log=%s\n",
+    fprintf(stderr, "[claw2-ps5] storage route=%s data=%s assets=%s aspect=%s filter=%s renderer=%s cursor_speed=%d perf_log=%s\n",
             route, g_save_root, g_assets_root,
             g_cfg.aspect_16_9 ? "16:9" : "4:3",
             g_cfg.filter_linear ? "linear" : "nearest",
             g_cfg.use_vulkan ? "vulkan" : "software",
+            g_cfg.cursor_speed,
             g_cfg.perf_log ? "on" : "off");
 }
