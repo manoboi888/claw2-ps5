@@ -8,7 +8,7 @@ OUT_DIR="$ROOT_DIR/dist"
 while (($#)); do
   case "$1" in
     --print-image-tag)
-      echo "claw2-ps5-builder:$(sha256sum "$ROOT_DIR/Dockerfile" | cut -c1-12)"
+      echo "claw2-ps5-builder:$(cat "$ROOT_DIR/Dockerfile" "$ROOT_DIR/deps/apt-packages.txt" | sha256sum | cut -c1-12)"
       exit 0
       ;;
     --cache) CACHE_DIR=$2; shift 2 ;;
@@ -17,7 +17,7 @@ while (($#)); do
   esac
 done
 
-TAG="claw2-ps5-builder:$(sha256sum "$ROOT_DIR/Dockerfile" | cut -c1-12)"
+TAG="claw2-ps5-builder:$(cat "$ROOT_DIR/Dockerfile" "$ROOT_DIR/deps/apt-packages.txt" | sha256sum | cut -c1-12)"
 if ! docker image inspect "$TAG" >/dev/null 2>&1; then
   echo "==> Building pinned Docker image $TAG..."
   docker build --platform linux/amd64 -t "$TAG" "$ROOT_DIR"

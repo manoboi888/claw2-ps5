@@ -28,17 +28,21 @@ PY
       esac
     done
     [[ -n "$dest" ]] || { echo "Missing --dest" >&2; exit 2; }
-    read -r url pin < <(python3 - "$PINS" <<'PY'
+    read -r url fallback_url pin < <(python3 - "$PINS" <<'PY'
 import json, sys
 d = json.load(open(sys.argv[1]))
 s = next(x for x in d["sources"] if x["name"] == "Claw2")
-print(s["url"], s["pin"])
+print(s["url"], s.get("fallback_url", s["url"]), s["pin"])
 PY
 )
+    url=${CLAW2_REPO_URL:-$url}
     if [[ ! -d "$dest/.git" ]]; then
-      git clone --filter=blob:none "$url" "$dest"
+      git clone --filter=blob:none "$url" "$dest" || git clone --filter=blob:none "$fallback_url" "$dest"
     fi
-    git -C "$dest" fetch --depth 1 origin "$pin"
+    if ! git -C "$dest" fetch --depth 1 origin "$pin"; then
+      git -C "$dest" remote set-url origin "$fallback_url"
+      git -C "$dest" fetch --depth 1 origin "$pin"
+    fi
     git -C "$dest" checkout -q "$pin"
     ;;
   *)

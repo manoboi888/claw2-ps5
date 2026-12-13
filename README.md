@@ -10,9 +10,9 @@ Instead of running a browser or WebAssembly JIT, this port transpiles `Claw2.was
 
 ## Features
 
-- **RADV Vulkan Hardware Presentation**: Blits and scales frames on the PS5 Navi21 GPU (`VK_KHR_display` / VideoOut, `VK_PRESENT_MODE_FIFO_KHR`), with automatic `SDL_RENDERER_SOFTWARE` fallback.
-- **Configurable 16:9 Widescreen & 4:3 Pillarboxed**: Defaults to `16:9` full-screen; press **L3** anytime to toggle `16:9` ↔ `4:3` and persist the setting.
-- **DualSense + USB Keyboard & Mouse**: Full DualSense support with rumble, single-step menu navigation, **Circle** (`○`) Back in menus, plus external USB keyboard (`libSceKeyboard`) and mouse (`libSceMouse`).
+- **RADV Vulkan Hardware Presentation**: Blits and scales frames on the PS5 Navi21 GPU (`VK_KHR_display` / VideoOut, `VK_PRESENT_MODE_FIFO_KHR`) using prebuilt RADV binaries from [`manoboi888/PS5_Vulkan-dist`](https://github.com/manoboi888/PS5_Vulkan-dist), with automatic `SDL_RENDERER_SOFTWARE` fallback.
+- **Configurable 16:9 & 4:3 Scaling**: Defaults to `16:9` full-screen; press **L1 + R1** anytime to toggle `16:9` ↔ `4:3` and persist the setting. *(Note: `Claw2.wasm` renders internally to a fixed `640x480` framebuffer, so `16:9` scales the output image to fill the widescreen display.)*
+- **DualSense + USB Keyboard & Mouse**: Full DualSense support with rumble, single-step menu navigation, **Circle** (`○`) Back in menus, DualSense labels in the in-game Help screen, working in-game **Quit** confirmation, plus external USB keyboard (`libSceKeyboard`) and mouse (`libSceMouse`).
 - **Persistent `/data/claw2` Storage**: Uses `ShadowMountPlus` (1.7beta4+) or `Lapy JB Daemon` (`/download0/elevate_proc`) to store all config and saves in `/data/claw2/`, falling back cleanly to `/download0/claw2/`.
 
 ---
@@ -28,7 +28,7 @@ Instead of running a browser or WebAssembly JIT, this port transpiles `Claw2.was
 | **Triangle (`△`) / R1** | Lift / Throw / Cycle Weapon | — |
 | **Options** | Pause / In-Game Menu | Close Menu |
 | **Touchpad** | Confirm / Quick Action | Confirm |
-| **L3 (Left Stick Click)** | Toggle `16:9` ↔ `4:3` | Toggle `16:9` ↔ `4:3` |
+| **L1 + R1** | Toggle `16:9` ↔ `4:3` | Toggle `16:9` ↔ `4:3` |
 
 USB **Keyboards** (arrows, Space, Enter, Escape, Ctrl, Alt, Shift, A–Z, 0–9) and **Mice** work alongside the DualSense.
 

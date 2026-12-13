@@ -1,12 +1,12 @@
 # RADV Vulkan Hardware Rendering on PS5 (`PPSA99743`)
 
-Research reference: `manoboi888/mirror-rikleigh-parallax-browser` (`port/deps/radv/build-radv.sh`, `radv-object.sh`, `spikes/15-radv-only/`).
+Research reference: [`rikleigh/parallax-browser`](https://github.com/rikleigh/parallax-browser) (`radv-object.sh`, `spikes/15-radv-only/`), [`mihawk-99/PS5_Vulkan`](https://github.com/mihawk-99/PS5_Vulkan), and [`mihawk-99/PS5_VulkanTemplate`](https://github.com/mihawk-99/PS5_VulkanTemplate).
 
 ## Why Software Rendering Stuttered
 Originally, `claw2-ps5` used `SDL_CreateRenderer(..., SDL_RENDERER_SOFTWARE)` with `SDL_HINT_FRAMEBUFFER_ACCELERATION=0`. Even though `Claw2.wasm` renders its internal 2D buffer on CPU, scaling and blitting `640×480` → `1920×1080` BGRA on CPU every frame (plus `SDL_Delay` frame-pacing jitter) competed with heavy level regions and palette/shader passes, causing periodic slow-motion drops.
 
-## How `parallax-browser` Uses RADV on PS5
-1. **Mesa RADV PS5 Winsys (`mpereiraesaa/PS5_Mesa`)**:
+## How RADV Works on PS5
+1. **Mesa RADV PS5 Winsys ([`mihawk-99/PS5_Mesa`](https://github.com/mihawk-99/PS5_Mesa), distributed via [`manoboi888/PS5_Vulkan-dist`](https://github.com/manoboi888/PS5_Vulkan-dist))**:
    - Compiles Mesa's open-source AMD Vulkan driver (`libvulkan_radeon.a`, Navi21 / RDNA2) with `-Dradv-winsys=ps5` (`VK_KHR_display` directly over PS5 VideoOut/AGC, no X11/Wayland).
    - Host build tools (`mesa_clc`, `vtn_bindgen2`) are built first for OpenCL/SPIR-V internal kernels; then RADV is cross-compiled with `prospero-clang` (`llvm=disabled`, `amd-use-llvm=false`, `shader-cache=enabled`).
 2. **Symbol Localization (`radv-local.o`)**:

@@ -22,7 +22,7 @@ Defined in `Dockerfile`, `deps/apt-packages.txt`, `deps/pins.json`, and `tools/b
 - **Base Container**: `ubuntu:24.04` (non-root `builder` user, `WORKDIR /work`).
 - **Host Compilers & Tools**: Clang/LLVM 18 (`clang-18`, `clang++-18`, `lld-18`, `libclang-rt-18-dev`), `cmake`, `ninja`, `python3`, `git`, `zip`, `unzip`.
 - **PS5 Payload SDK**: `ps5-payload-dev/sdk` pinned to commit `611893fc25ef3e138f5bc2c90d829d8b58174cd2` (v0.42-derived, **explicitly not stock v0.50**), plus `v0.42/ps5-payload-sdk.zip`.
-- **Native Title Boilerplate (`ps5/native/`)**: Vendored from `manoboi888/ps5-native-app-boilerplate@44ae1dab529654eac795d2a7c4f5a0425102b8d7` (GPL-3.0-or-later). Provides:
+- **Native Title Boilerplate (`ps5/native/`)**: Fetched from [`BlackBearRevived/ps5-native-app-boilerplate`](https://github.com/BlackBearRevived/ps5-native-app-boilerplate) (GPL-3.0-or-later). Provides:
   - `app_crt.cpp` (`ps5-crt.o`): Custom C runtime startup (`_start`) for native PS5 titles.
   - `native_app_builder.cpp` (`ps5-native-tool`): Host tool that rewrites the linked ELF into a PS5 native module and signs/packages it into an **FSELF** (`eboot.bin`, `--magic 0x1D3D154F`), and can inspect/extract it to verify integrity.
   - `libc_builder.cpp` (`rebuild-libc.sh`): Deterministically builds the clean-room `sce_module/libc.prx` required by the PS5 dynamic linker.

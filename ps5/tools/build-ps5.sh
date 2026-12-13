@@ -19,30 +19,10 @@ if [[ ! -f "$SRC/zlib/zlib.h" ]]; then
     exit 1
 fi
 
-# Ensure libps5platform.a is built into $SDK/target/lib/
+# Verify libps5platform.a and radv-local.o were staged by fetch-deps.sh
 if [[ ! -f "$SDK/target/lib/libps5platform.a" ]]; then
-    echo "==> Building libps5platform.a from sdk-git/platform..."
-    PLAT_SRC="$SRC/sdk-git/platform"
-    PLAT_OBJ="$PS5_DIR/build/ps5platform"
-    mkdir -p "$PLAT_OBJ/regex" "$PLAT_OBJ/dlmalloc"
-    PLAT_CFLAGS=(-target x86_64-sie-ps5 -fPIC -fno-plt -fno-stack-protector -femulated-tls
-        -fvisibility-nodllstorageclass=default -isystem "$SRC/sdk-git/include/freebsd"
-        -I"$PLAT_SRC/include" -std=c11 -O2 -w)
-    PLAT_OBJS=()
-    for f in "$PLAT_SRC"/src/*.c; do
-        o="$PLAT_OBJ/$(basename "$f" .c).o"
-        clang-18 "${PLAT_CFLAGS[@]}" -c "$f" -o "$o"
-        PLAT_OBJS+=("$o")
-    done
-    for f in "$PLAT_SRC"/src/regex/*.c; do
-        o="$PLAT_OBJ/regex/$(basename "$f" .c).o"
-        clang-18 "${PLAT_CFLAGS[@]}" -c "$f" -o "$o"
-        PLAT_OBJS+=("$o")
-    done
-    clang-18 "${PLAT_CFLAGS[@]}" -c "$PLAT_SRC/src/dlmalloc/mspace.c" -o "$PLAT_OBJ/dlmalloc/mspace.o"
-    PLAT_OBJS+=("$PLAT_OBJ/dlmalloc/mspace.o")
-    llvm-ar-18 rcs "$SDK/target/lib/libps5platform.a" "${PLAT_OBJS[@]}"
-    cp -a "$PLAT_SRC/include/ps5platform" "$SDK/target/include/"
+    echo "Missing $SDK/target/lib/libps5platform.a; run fetch-deps.sh first" >&2
+    exit 1
 fi
 
 echo "==> Building host native tools (ps5-native-tool, libc-builder)..."
@@ -55,8 +35,8 @@ echo "==> Building PS5 title runtime (ps5-crt.o, libps5runtime.a, stubs)..."
 bash "$PS5_DIR/tools/build-runtime.sh"
 
 if [[ ! -f "$PREFIX/lib/radv-local.o" ]]; then
-    echo "==> Building RADV Vulkan driver (radv-local.o)..."
-    bash "$PS5_DIR/tools/build-radv.sh"
+    echo "Missing $PREFIX/lib/radv-local.o; run fetch-deps.sh first" >&2
+    exit 1
 fi
 
 COMMON=(-G Ninja "-DCMAKE_TOOLCHAIN_FILE=$PS5_DIR/cmake/ps5.cmake" -DCMAKE_BUILD_TYPE=Release)

@@ -44,7 +44,7 @@ static u32 g_last_btn_mask = 0;
 static u32 g_prev_synth_mask = 0;
 static bool g_circle_down = false;
 static bool g_circle_sent_esc = false;
-static bool g_l3_down = false;
+static bool g_aspect_combo_down = false;
 static bool g_logged_sample = false;
 
 static bool is_pad_physically_connected(SDL_GameController* pad) {
@@ -274,7 +274,9 @@ static void update_pad_state_and_synth_keys(void) {
     if (g_pad_state.buttons[15] || g_pad_state.axes[0] >  0.5) synth |= (1u << 3); /* Right */
     if (g_pad_state.buttons[0]) synth |= (1u << 4); /* Cross -> Space + Enter */
     if (g_pad_state.buttons[2]) synth |= (1u << 5); /* Square -> ControlLeft (Attack) */
-    if (g_pad_state.buttons[3] || g_pad_state.buttons[5]) synth |= (1u << 7); /* Triangle / R1 -> ShiftLeft */
+    bool l1_now = (g_pad_state.buttons[4] != 0);
+    bool r1_now = (g_pad_state.buttons[5] != 0);
+    if (g_pad_state.buttons[3] || (r1_now && !l1_now)) synth |= (1u << 7); /* Triangle / R1 -> ShiftLeft */
     if (g_pad_state.buttons[9]) synth |= (1u << 8); /* Options -> Escape */
     if (g_pad_state.buttons[8]) synth |= (1u << 9); /* Touchpad -> Enter */
 
@@ -296,12 +298,12 @@ static void update_pad_state_and_synth_keys(void) {
     }
     g_circle_down = circle_now;
 
-    /* L3: toggle 16:9 <-> 4:3 aspect ratio */
-    bool l3_now = (g_pad_state.buttons[10] != 0);
-    if (l3_now && !g_l3_down) {
+    /* L1 + R1: toggle 16:9 <-> 4:3 aspect ratio */
+    bool aspect_combo_now = l1_now && r1_now;
+    if (aspect_combo_now && !g_aspect_combo_down) {
         claw_config_toggle_aspect();
     }
-    g_l3_down = l3_now;
+    g_aspect_combo_down = aspect_combo_now;
 
     typedef struct { u32 bit; u32 kc; const char* key; const char* code; u32 loc; } SynthMap;
     static const SynthMap smap[] = {

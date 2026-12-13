@@ -111,6 +111,13 @@ static u32 dispatch_asm_const(u32 id, const EmAsmArgs* a, f64* out_dbl) {
         /* Save sync & quit */
         case 926128: /* clawSync */
             return 0;
+        case 929321: /* analytics applicationQuit */
+            return 0;
+        case 929372: /* clawQuit */
+            fprintf(stderr, "[claw2-ps5] Quit requested by game menu\n");
+            g_quit_requested = true;
+            g_main_loop_running = false;
+            return 0;
 
         /* Touch controls -> disabled on PS5 (native DualSense) */
         case 927915: /* clawTakeTouchKey */
