@@ -78,3 +78,4 @@ Or build in a **private GitHub fork** by running *Actions â†’ Build title ZIP â†
 - [`docs/03-wasm-without-browser-ps5.md`](docs/03-wasm-without-browser-ps5.md)
 - [`docs/04-claw2-architecture-assets-controls.md`](docs/04-claw2-architecture-assets-controls.md)
 - [`docs/05-radv-vulkan-ps5.md`](docs/05-radv-vulkan-ps5.md)
+- [`docs/06-updating-upstream-wasm.md`](docs/06-updating-upstream-wasm.md)
