@@ -14,8 +14,7 @@
 extern SDL_bool SDL_PS5JoystickConnected(SDL_Joystick* joystick);
 #endif
 
-static SDL_GameController* g_pad = NULL;
-static bool g_pad_connected = false;
+#define MAX_PADS 4
 
 static u32 g_gp_conn_cb = 0, g_gp_conn_ud = 0;
 static u32 g_gp_disc_cb = 0, g_gp_disc_ud = 0;
@@ -39,11 +38,15 @@ typedef struct {
     f64 button_vals[16];
 } PadState;
 
-static PadState g_pad_state;
-static f64 g_gp_ts = 1.0;
-static u32 g_prev_synth_mask = 0;
-static bool g_circle_down = false;
-static bool g_circle_sent_esc = false;
+typedef struct {
+    SDL_GameController* ctrl;
+    SDL_JoystickID instance_id;
+    bool connected;
+    PadState state;
+    f64 ts;
+} PadSlot;
+
+static PadSlot g_pads[MAX_PADS];
 static bool g_aspect_combo_down = false;
 static bool g_logged_sample = false;
 
@@ -164,68 +167,155 @@ static bool is_pad_physically_connected(SDL_GameController* pad) {
 #endif
 }
 
-static void fill_gamepad_struct(u32 addr) {
-    if (!addr) return;
+static void fill_gamepad_struct(u32 addr, int slot) {
+    if (!addr || slot < 0 || slot >= MAX_PADS) return;
+    const PadSlot* p = &g_pads[slot];
     memset(mem_base() + addr, 0, 1240);
-    mem_write_f64(addr + 0, g_gp_ts);
+    mem_write_f64(addr + 0, p->ts);
     mem_write_u32(addr + 8, 4);   /* numAxes */
     mem_write_u32(addr + 12, 16); /* numButtons */
     for (int i = 0; i < 4; i++) {
-        mem_write_f64(addr + 16 + (u32)(i * 8), g_pad_state.axes[i]);
+        mem_write_f64(addr + 16 + (u32)(i * 8), p->state.axes[i]);
     }
     for (int i = 0; i < 16; i++) {
-        mem_write_f64(addr + 528 + (u32)(i * 8), g_pad_state.button_vals[i]);
-        mem_write_u8(addr + 1040 + (u32)i, g_pad_state.buttons[i]);
+        mem_write_f64(addr + 528 + (u32)(i * 8), p->state.button_vals[i]);
+        mem_write_u8(addr + 1040 + (u32)i, p->state.buttons[i]);
     }
-    mem_write_u8(addr + 1104, g_pad_connected ? 1 : 0);
-    mem_write_u32(addr + 1108, 0); /* index */
+    mem_write_u8(addr + 1104, p->connected ? 1 : 0);
+    mem_write_u32(addr + 1108, (u32)slot); /* index */
     mem_write_str(addr + 1112, "DualSense Wireless Controller", 64);
     mem_write_str(addr + 1176, "standard", 64);
 }
 
-static void fire_gamepad_event(u32 cb_idx, u32 ud, u32 event_type) {
-    if (!cb_idx) return;
+static void fire_gamepad_event(u32 cb_idx, u32 ud, u32 event_type, int slot) {
+    if (!cb_idx || slot < 0 || slot >= MAX_PADS) return;
     const wasm_rt_funcref_t* ref = claw_table_get(cb_idx);
     if (!ref || !ref->func) return;
     if (!g_gp_event_buf) {
         g_gp_event_buf = w2c_Claw2_malloc(&g_claw, 1240);
     }
-    fill_gamepad_struct(g_gp_event_buf);
-    fprintf(stderr, "[claw_input] Firing gamepad event=%u cb=%u connected=%d\n",
-            event_type, cb_idx, (int)g_pad_connected);
+    fill_gamepad_struct(g_gp_event_buf, slot);
+    fprintf(stderr, "[claw_input] Firing gamepad event=%u slot=%d cb=%u connected=%d\n",
+            event_type, slot, cb_idx, (int)g_pads[slot].connected);
     typedef u32 (*cb_t)(void*, u32, u32, u32);
     ((cb_t)ref->func)(ref->module_instance, event_type, g_gp_event_buf, ud);
 }
 
-static void try_open_pad(void) {
+static f64 norm_axis(Sint16 v);
+
+static void sample_pad_slot(int slot) {
+    PadSlot* p = &g_pads[slot];
+    if (!p->ctrl || !p->connected) return;
+
+    p->ts += 1.0;
+    p->state.axes[0] = norm_axis(SDL_GameControllerGetAxis(p->ctrl, SDL_CONTROLLER_AXIS_LEFTX));
+    p->state.axes[1] = norm_axis(SDL_GameControllerGetAxis(p->ctrl, SDL_CONTROLLER_AXIS_LEFTY));
+    p->state.axes[2] = norm_axis(SDL_GameControllerGetAxis(p->ctrl, SDL_CONTROLLER_AXIS_RIGHTX));
+    p->state.axes[3] = norm_axis(SDL_GameControllerGetAxis(p->ctrl, SDL_CONTROLLER_AXIS_RIGHTY));
+
+    static const SDL_GameControllerButton map[16] = {
+        SDL_CONTROLLER_BUTTON_A,             /* 0: Cross */
+        SDL_CONTROLLER_BUTTON_B,             /* 1: Circle */
+        SDL_CONTROLLER_BUTTON_X,             /* 2: Square */
+        SDL_CONTROLLER_BUTTON_Y,             /* 3: Triangle */
+        SDL_CONTROLLER_BUTTON_LEFTSHOULDER,  /* 4: L1 */
+        SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, /* 5: R1 */
+        SDL_CONTROLLER_BUTTON_INVALID,       /* 6: L2 (axis) */
+        SDL_CONTROLLER_BUTTON_INVALID,       /* 7: R2 (axis) */
+        SDL_CONTROLLER_BUTTON_TOUCHPAD,      /* 8: Touchpad / Create */
+        SDL_CONTROLLER_BUTTON_START,         /* 9: Options */
+        SDL_CONTROLLER_BUTTON_LEFTSTICK,     /* 10: L3 */
+        SDL_CONTROLLER_BUTTON_RIGHTSTICK,    /* 11: R3 */
+        SDL_CONTROLLER_BUTTON_DPAD_UP,       /* 12: D-Pad Up */
+        SDL_CONTROLLER_BUTTON_DPAD_DOWN,     /* 13: D-Pad Down */
+        SDL_CONTROLLER_BUTTON_DPAD_LEFT,     /* 14: D-Pad Left */
+        SDL_CONTROLLER_BUTTON_DPAD_RIGHT     /* 15: D-Pad Right */
+    };
+
+    for (int i = 0; i < 16; i++) {
+        if (i == 6 || i == 7) {
+            Sint16 tv = SDL_GameControllerGetAxis(
+                p->ctrl, i == 6 ? SDL_CONTROLLER_AXIS_TRIGGERLEFT : SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+            f64 fv = (f64)tv / 32767.0;
+            if (fv < 0.0) fv = 0.0;
+            p->state.button_vals[i] = fv;
+            p->state.buttons[i] = (fv > 0.25) ? 1 : 0;
+        } else {
+            u8 pressed = SDL_GameControllerGetButton(p->ctrl, map[i]) ? 1 : 0;
+            if (i == 8 && !pressed) {
+                pressed = SDL_GameControllerGetButton(p->ctrl, SDL_CONTROLLER_BUTTON_BACK) ? 1 : 0;
+            }
+            p->state.buttons[i] = pressed;
+            p->state.button_vals[i] = pressed ? 1.0 : 0.0;
+        }
+    }
+}
+
+static void try_open_pads(void) {
     SDL_JoystickUpdate();
     SDL_GameControllerUpdate();
 
-    if (g_pad && !SDL_GameControllerGetAttached(g_pad)) {
-        SDL_GameControllerClose(g_pad);
-        g_pad = NULL;
-    }
-    if (!g_pad) {
-        int n = SDL_NumJoysticks();
-        for (int i = 0; i < n; i++) {
-            if (SDL_IsGameController(i)) {
-                g_pad = SDL_GameControllerOpen(i);
-                fprintf(stderr, "[claw_input] SDL_GameControllerOpen(%d/%d) -> %p (%s)\n",
-                        i, n, (void*)g_pad, g_pad ? SDL_GameControllerName(g_pad) : SDL_GetError());
-                if (g_pad) break;
+    for (int s = 0; s < MAX_PADS; s++) {
+        if (g_pads[s].ctrl && !SDL_GameControllerGetAttached(g_pads[s].ctrl)) {
+            if (g_pads[s].connected) {
+                g_pads[s].connected = false;
+                memset(&g_pads[s].state, 0, sizeof(g_pads[s].state));
+                fprintf(stderr, "[claw_input] DualSense slot %d disconnected!\n", s);
+                fire_gamepad_event(g_gp_disc_cb, g_gp_disc_ud, 27, s);
             }
+            SDL_GameControllerClose(g_pads[s].ctrl);
+            g_pads[s].ctrl = NULL;
+            g_pads[s].instance_id = -1;
         }
     }
-    bool now_conn = is_pad_physically_connected(g_pad);
-    if (now_conn && !g_pad_connected) {
-        g_pad_connected = true;
-        fprintf(stderr, "[claw_input] DualSense connected!\n");
-        fire_gamepad_event(g_gp_conn_cb, g_gp_conn_ud, 26);
-    } else if (!now_conn && g_pad_connected) {
-        g_pad_connected = false;
-        memset(&g_pad_state, 0, sizeof(g_pad_state));
-        fprintf(stderr, "[claw_input] DualSense disconnected!\n");
-        fire_gamepad_event(g_gp_disc_cb, g_gp_disc_ud, 27);
+
+    int n = SDL_NumJoysticks();
+    for (int i = 0; i < n; i++) {
+        if (!SDL_IsGameController(i)) continue;
+        SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i);
+        bool already_open = false;
+        for (int s = 0; s < MAX_PADS; s++) {
+            if (g_pads[s].ctrl && g_pads[s].instance_id == id) {
+                already_open = true;
+                break;
+            }
+        }
+        if (already_open) continue;
+
+        int free_slot = -1;
+        for (int s = 0; s < MAX_PADS; s++) {
+            if (!g_pads[s].ctrl) {
+                free_slot = s;
+                break;
+            }
+        }
+        if (free_slot < 0) break;
+
+        SDL_GameController* ctrl = SDL_GameControllerOpen(i);
+        fprintf(stderr, "[claw_input] SDL_GameControllerOpen(%d/%d) -> slot %d %p id=%d (%s)\n",
+                i, n, free_slot, (void*)ctrl, (int)id, ctrl ? SDL_GameControllerName(ctrl) : SDL_GetError());
+        if (ctrl) {
+            g_pads[free_slot].ctrl = ctrl;
+            g_pads[free_slot].instance_id = id;
+            g_pads[free_slot].connected = false;
+            g_pads[free_slot].ts = 1.0;
+            memset(&g_pads[free_slot].state, 0, sizeof(g_pads[free_slot].state));
+        }
+    }
+
+    for (int s = 0; s < MAX_PADS; s++) {
+        bool now_conn = is_pad_physically_connected(g_pads[s].ctrl);
+        if (now_conn && !g_pads[s].connected) {
+            g_pads[s].connected = true;
+            sample_pad_slot(s);
+            fprintf(stderr, "[claw_input] DualSense slot %d connected!\n", s);
+            fire_gamepad_event(g_gp_conn_cb, g_gp_conn_ud, 26, s);
+        } else if (!now_conn && g_pads[s].connected) {
+            g_pads[s].connected = false;
+            memset(&g_pads[s].state, 0, sizeof(g_pads[s].state));
+            fprintf(stderr, "[claw_input] DualSense slot %d disconnected!\n", s);
+            fire_gamepad_event(g_gp_disc_cb, g_gp_disc_ud, 27, s);
+        }
     }
 }
 
@@ -233,9 +323,13 @@ void claw_input_init(void) {
     if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_EVENTS) != 0) {
         fprintf(stderr, "[claw_input] SDL_INIT_GAMECONTROLLER failed: %s\n", SDL_GetError());
     }
-    memset(&g_pad_state, 0, sizeof(g_pad_state));
+    memset(g_pads, 0, sizeof(g_pads));
+    for (int s = 0; s < MAX_PADS; s++) {
+        g_pads[s].instance_id = -1;
+        g_pads[s].ts = 1.0;
+    }
     fprintf(stderr, "[claw_input] Init: numJoysticks=%d\n", SDL_NumJoysticks());
-    try_open_pad();
+    try_open_pads();
 #ifdef __PROSPERO__
     ps5_ext_input_init();
 #endif
@@ -317,93 +411,32 @@ static f64 norm_axis(Sint16 v) {
     return (fabs(f) < 0.08) ? 0.0 : f;
 }
 
-static void update_pad_state_and_synth_keys(void) {
-    if (!g_pad_connected || !g_pad) return;
-
-    g_gp_ts += 1.0;
-    g_pad_state.axes[0] = norm_axis(SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTX));
-    g_pad_state.axes[1] = norm_axis(SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_LEFTY));
-    g_pad_state.axes[2] = norm_axis(SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_RIGHTX));
-    g_pad_state.axes[3] = norm_axis(SDL_GameControllerGetAxis(g_pad, SDL_CONTROLLER_AXIS_RIGHTY));
-
-    static const SDL_GameControllerButton map[16] = {
-        SDL_CONTROLLER_BUTTON_A,             /* 0: Cross */
-        SDL_CONTROLLER_BUTTON_B,             /* 1: Circle */
-        SDL_CONTROLLER_BUTTON_X,             /* 2: Square */
-        SDL_CONTROLLER_BUTTON_Y,             /* 3: Triangle */
-        SDL_CONTROLLER_BUTTON_LEFTSHOULDER,  /* 4: L1 */
-        SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, /* 5: R1 */
-        SDL_CONTROLLER_BUTTON_INVALID,       /* 6: L2 (axis) */
-        SDL_CONTROLLER_BUTTON_INVALID,       /* 7: R2 (axis) */
-        SDL_CONTROLLER_BUTTON_TOUCHPAD,      /* 8: Touchpad / Create */
-        SDL_CONTROLLER_BUTTON_START,         /* 9: Options */
-        SDL_CONTROLLER_BUTTON_LEFTSTICK,     /* 10: L3 */
-        SDL_CONTROLLER_BUTTON_RIGHTSTICK,    /* 11: R3 */
-        SDL_CONTROLLER_BUTTON_DPAD_UP,       /* 12: D-Pad Up */
-        SDL_CONTROLLER_BUTTON_DPAD_DOWN,     /* 13: D-Pad Down */
-        SDL_CONTROLLER_BUTTON_DPAD_LEFT,     /* 14: D-Pad Left */
-        SDL_CONTROLLER_BUTTON_DPAD_RIGHT     /* 15: D-Pad Right */
-    };
-
-    for (int i = 0; i < 16; i++) {
-        if (i == 6 || i == 7) {
-            Sint16 tv = SDL_GameControllerGetAxis(
-                g_pad, i == 6 ? SDL_CONTROLLER_AXIS_TRIGGERLEFT : SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
-            f64 fv = (f64)tv / 32767.0;
-            if (fv < 0.0) fv = 0.0;
-            g_pad_state.button_vals[i] = fv;
-            g_pad_state.buttons[i] = (fv > 0.25) ? 1 : 0;
-        } else {
-            u8 p = SDL_GameControllerGetButton(g_pad, map[i]) ? 1 : 0;
-            if (i == 8 && !p) {
-                p = SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_BACK) ? 1 : 0;
-            }
-            g_pad_state.buttons[i] = p;
-            g_pad_state.button_vals[i] = p ? 1.0 : 0.0;
+static void update_all_pads(void) {
+    for (int s = 0; s < MAX_PADS; s++) {
+        if (g_pads[s].connected) {
+            sample_pad_slot(s);
         }
     }
 
-    /* Use pure keyboard synthesis for 1:1 single-step menu & gameplay control
-     * without double-input from Emscripten Gamepad API. */
-    u32 synth = 0;
-    if (g_pad_state.buttons[12] || g_pad_state.axes[1] < -0.5) synth |= (1u << 0); /* Up */
-    if (g_pad_state.buttons[13] || g_pad_state.axes[1] >  0.5) synth |= (1u << 1); /* Down */
-    if (g_pad_state.buttons[14] || g_pad_state.axes[0] < -0.5) synth |= (1u << 2); /* Left */
-    if (g_pad_state.buttons[15] || g_pad_state.axes[0] >  0.5) synth |= (1u << 3); /* Right */
-    if (g_pad_state.buttons[0]) synth |= (1u << 4); /* Cross -> Space + Enter */
-    if (g_pad_state.buttons[2]) synth |= (1u << 5); /* Square -> ControlLeft (Attack) */
-    bool l1_now = (g_pad_state.buttons[4] != 0);
-    bool r1_now = (g_pad_state.buttons[5] != 0);
-    if (g_pad_state.buttons[3] || (r1_now && !l1_now)) synth |= (1u << 7); /* Triangle / R1 -> ShiftLeft */
-    if (g_pad_state.buttons[9]) synth |= (1u << 8); /* Options -> Escape */
-    if (g_pad_state.buttons[8]) synth |= (1u << 9); /* Touchpad -> Enter */
-
-    /* Circle: Escape (Back) in menus, AltLeft (Special Attack) in gameplay */
-    bool circle_now = (g_pad_state.buttons[1] != 0);
-    if (circle_now && !g_circle_down) {
-        g_circle_sent_esc = g_in_menu;
-        if (g_circle_sent_esc) {
-            claw_input_send_key(2, 27, "Escape", "Escape", 0);
-        } else {
-            claw_input_send_key(2, 18, "Alt", "AltLeft", 1);
-        }
-    } else if (!circle_now && g_circle_down) {
-        if (g_circle_sent_esc) {
-            claw_input_send_key(3, 27, "Escape", "Escape", 0);
-        } else {
-            claw_input_send_key(3, 18, "Alt", "AltLeft", 1);
-        }
+    if (!g_pads[0].connected) {
+        g_aspect_combo_down = false;
+        g_pad_mouse_buttons = 0;
+        sync_mouse_buttons();
+        return;
     }
-    g_circle_down = circle_now;
 
-    /* L1 + R1: toggle 16:9 <-> 4:3 aspect ratio */
+    const PadState* st = &g_pads[0].state;
+
+    /* Host-only Pad 0 shortcut: L1 + R1 toggles 16:9 <-> 4:3 aspect ratio */
+    bool l1_now = (st->buttons[4] != 0);
+    bool r1_now = (st->buttons[5] != 0);
     bool aspect_combo_now = l1_now && r1_now;
     if (aspect_combo_now && !g_aspect_combo_down) {
         claw_config_toggle_aspect();
     }
     g_aspect_combo_down = aspect_combo_now;
 
-    /* Right Stick: move virtual cursor (640x480) at <= 125 Hz using true monotonic dt */
+    /* Host-only Pad 0 Right Stick: move virtual cursor (640x480) at <= 125 Hz using true monotonic dt */
     uint64_t now_us = pad_now_us();
     if (g_last_cursor_us == 0) {
         g_last_cursor_us = now_us;
@@ -414,8 +447,8 @@ static void update_pad_state_and_synth_keys(void) {
         float dt = (float)elapsed_us / 1000000.0f;
         if (dt > 0.05f) dt = 0.05f;
 
-        float rx = (float)g_pad_state.axes[2];
-        float ry = (float)g_pad_state.axes[3];
+        float rx = (float)st->axes[2];
+        float ry = (float)st->axes[3];
         const float deadzone = 0.15f;
         float speed = (float)(g_cfg.cursor_speed > 0 ? g_cfg.cursor_speed : 340);
         float dx = 0.0f, dy = 0.0f;
@@ -435,36 +468,10 @@ static void update_pad_state_and_synth_keys(void) {
     }
 
     u32 pad_btn = 0;
-    if (g_pad_state.buttons[7] || g_pad_state.buttons[11]) pad_btn |= 1u; /* R2 or R3 -> Left Click */
-    if (g_pad_state.buttons[6]) pad_btn |= 2u;                            /* L2 -> Right Click */
+    if (st->buttons[7] || st->buttons[11]) pad_btn |= 1u; /* R2 or R3 -> Left Click */
+    if (st->buttons[6]) pad_btn |= 2u;                     /* L2 -> Right Click */
     g_pad_mouse_buttons = pad_btn;
     sync_mouse_buttons();
-
-    typedef struct { u32 bit; u32 kc; const char* key; const char* code; u32 loc; } SynthMap;
-    static const SynthMap smap[] = {
-        { 0, 38, "ArrowUp",    "ArrowUp",     0 },
-        { 1, 40, "ArrowDown",  "ArrowDown",   0 },
-        { 2, 37, "ArrowLeft",  "ArrowLeft",   0 },
-        { 3, 39, "ArrowRight", "ArrowRight",  0 },
-        { 4, 32, " ",          "Space",       0 },
-        { 4, 13, "Enter",      "Enter",       0 },
-        { 5, 17, "Control",    "ControlLeft", 1 },
-        { 7, 16, "Shift",      "ShiftLeft",   1 },
-        { 8, 27, "Escape",     "Escape",      0 },
-        { 9, 13, "Enter",      "Enter",       0 },
-    };
-
-    u32 diff = synth ^ g_prev_synth_mask;
-    if (diff) {
-        for (size_t i = 0; i < sizeof(smap) / sizeof(smap[0]); i++) {
-            u32 mask = 1u << smap[i].bit;
-            if (diff & mask) {
-                bool down = (synth & mask) != 0;
-                claw_input_send_key(down ? 2 : 3, smap[i].kc, smap[i].key, smap[i].code, smap[i].loc);
-            }
-        }
-        g_prev_synth_mask = synth;
-    }
 }
 
 void claw_input_poll(void) {
@@ -476,7 +483,7 @@ void claw_input_poll(void) {
                 break;
             case SDL_CONTROLLERDEVICEADDED:
             case SDL_CONTROLLERDEVICEREMOVED:
-                try_open_pad();
+                try_open_pads();
                 break;
             case SDL_KEYDOWN:
             case SDL_KEYUP: {
@@ -490,8 +497,8 @@ void claw_input_poll(void) {
                 break;
         }
     }
-    try_open_pad();
-    update_pad_state_and_synth_keys();
+    try_open_pads();
+    update_all_pads();
 #ifdef __PROSPERO__
     ps5_ext_input_poll();
 #endif
@@ -504,32 +511,41 @@ void claw_input_shutdown(void) {
 #ifdef __PROSPERO__
     ps5_ext_input_shutdown();
 #endif
-    if (g_pad) {
-        SDL_GameControllerClose(g_pad);
-        g_pad = NULL;
+    for (int s = 0; s < MAX_PADS; s++) {
+        if (g_pads[s].ctrl) {
+            SDL_GameControllerClose(g_pads[s].ctrl);
+            g_pads[s].ctrl = NULL;
+        }
+        g_pads[s].instance_id = -1;
+        g_pads[s].connected = false;
     }
-    g_pad_connected = false;
 }
 
 u32 w2c_env_emscripten_sample_gamepad_data(struct w2c_env* env) {
     (void)env;
     if (!g_logged_sample) {
         g_logged_sample = true;
-        fprintf(stderr, "[claw_input] emscripten_sample_gamepad_data called (connected=%d)\n",
-                (int)g_pad_connected);
+        int cnt = 0;
+        for (int s = 0; s < MAX_PADS; s++) {
+            if (g_pads[s].connected) cnt++;
+        }
+        fprintf(stderr, "[claw_input] emscripten_sample_gamepad_data called (connected=%d)\n", cnt);
     }
     return 0;
 }
 
 u32 w2c_env_emscripten_get_num_gamepads(struct w2c_env* env) {
     (void)env;
-    /* Keep 0 so SDL_Gamepad does not double-fire alongside keyboard synthesis */
-    return 0u;
+    return MAX_PADS;
 }
 
 u32 w2c_env_emscripten_get_gamepad_status(struct w2c_env* env, u32 index, u32 gamepad_state_ptr) {
-    (void)env; (void)index; (void)gamepad_state_ptr;
-    return (u32)-7;
+    (void)env;
+    if (index >= MAX_PADS || !g_pads[index].connected || !gamepad_state_ptr) {
+        return (u32)-7;
+    }
+    fill_gamepad_struct(gamepad_state_ptr, (int)index);
+    return 0u;
 }
 
 u32 w2c_env_emscripten_set_gamepadconnected_callback_on_thread(struct w2c_env* env, u32 ud, u32 uc, u32 cb, u32 tt) {
@@ -565,18 +581,18 @@ u32 w2c_env_emscripten_set_keypress_callback_on_thread(struct w2c_env* env, u32 
 }
 
 int claw_input_has_rumble(u32 pad_idx) {
-    if (pad_idx != 0 || !g_pad_connected || !g_pad) return 0;
-    return SDL_GameControllerHasRumble(g_pad) ? 1 : 0;
+    if (pad_idx >= MAX_PADS || !g_pads[pad_idx].connected || !g_pads[pad_idx].ctrl) return 0;
+    return SDL_GameControllerHasRumble(g_pads[pad_idx].ctrl) ? 1 : 0;
 }
 
 int claw_input_rumble(u32 pad_idx, u32 weak, u32 strong, u32 lt, u32 rt) {
     (void)lt; (void)rt;
-    if (pad_idx != 0 || !g_pad_connected || !g_pad) return 0;
-    return SDL_GameControllerRumble(g_pad, (Uint16)strong, (Uint16)weak, 3000) == 0 ? 1 : 0;
+    if (pad_idx >= MAX_PADS || !g_pads[pad_idx].connected || !g_pads[pad_idx].ctrl) return 0;
+    return SDL_GameControllerRumble(g_pads[pad_idx].ctrl, (Uint16)strong, (Uint16)weak, 3000) == 0 ? 1 : 0;
 }
 
 void claw_input_get_name(u32 pad_idx, u32 buf_ptr, u32 buf_len) {
-    if (pad_idx != 0 || !g_pad_connected) {
+    if (pad_idx >= MAX_PADS || !g_pads[pad_idx].connected) {
         mem_write_str(buf_ptr, "", buf_len);
         return;
     }
