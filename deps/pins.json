@@ -25,10 +25,10 @@
     {
       "name": "PS5_Vulkan-dist",
       "kind": "archive",
-      "url": "https://github.com/manoboi888/PS5_Vulkan-dist/releases/download/20261213-7f492b4/ps5-vulkan-radv-20261213-7f492b4.tar.xz",
-      "pin": "20261213-7f492b4",
-      "sha256": "116ff905c4e74a25413d4cb2cb1e5d5628665fd70d0302b1f589a01ebd48bc00",
-      "dest": "ps5/.deps/cache/ps5-vulkan-radv-20261213-7f492b4.tar.xz",
+      "url": "https://github.com/manoboi888/PS5_Vulkan-dist/releases/download/20261227-7f492b4-1ba9874-b83202b/ps5-vulkan-radv-20261227-7f492b4-1ba9874-b83202b.tar.xz",
+      "pin": "20261227-7f492b4-1ba9874-b83202b",
+      "sha256": "27738b38b0cc8156270e99a8d53f54bb775e151542e8cabaebb95a3158379c62",
+      "dest": "ps5/.deps/cache/ps5-vulkan-radv-20261227-7f492b4-1ba9874-b83202b.tar.xz",
       "license": "GPL-3.0-or-later (PS5_Vulkan, PS5_PayloadSDK) & MIT (PS5_Mesa)"
     },
     {
