@@ -21,9 +21,9 @@ SDK_PIN="v0.42"
 SDK_ZIP_URL="https://github.com/ps5-payload-dev/sdk/releases/download/v0.42/ps5-payload-sdk.zip"
 SDK_ZIP_SHA="8cfbc7cd5811e719eb4f0c47eea668d3dc7b40bc8ab11c4a5031d40c23ec02da"
 
-VULKAN_DIST_PIN="20261213-7f492b4"
+VULKAN_DIST_PIN="20261227-7f492b4-1ba9874-b83202b"
 VULKAN_DIST_URL="https://github.com/manoboi888/PS5_Vulkan-dist/releases/download/${VULKAN_DIST_PIN}/ps5-vulkan-radv-${VULKAN_DIST_PIN}.tar.xz"
-VULKAN_DIST_SHA="116ff905c4e74a25413d4cb2cb1e5d5628665fd70d0302b1f589a01ebd48bc00"
+VULKAN_DIST_SHA="27738b38b0cc8156270e99a8d53f54bb775e151542e8cabaebb95a3158379c62"
 VULKAN_DIST_TAR="$CACHE/ps5-vulkan-radv-${VULKAN_DIST_PIN}.tar.xz"
 
 if [[ ! -f "$SDK_DIR/.ps5-sdk-revision" ]] || [[ "$(cat "$SDK_DIR/.ps5-sdk-revision")" != "$SDK_PIN-$VULKAN_DIST_PIN" ]]; then
